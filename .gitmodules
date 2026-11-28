@@ -1,0 +1,3 @@
+[submodule "Liber_SpeechAPI"]
+	path = Liber_SpeechAPI
+	url = https://github.com/liberalchang/Liber_SpeechAPI.git

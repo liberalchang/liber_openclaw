@@ -32,3 +32,15 @@ clawhub package download comfy-provider-plus -o .\artifacts --force
 
 - Skill：在对应 `skills/@liberalchang/<slug>` 目录改完后，用 `clawhub sync` / `clawhub skill publish`（以当前 CLI 为准）。
 - 插件：在 LiberAstra 源码侧改码打包，再 `clawhub package publish`。
+
+## 子仓库
+
+| 路径 | 远程 |
+|------|------|
+| `Liber_SpeechAPI/` | https://github.com/liberalchang/Liber_SpeechAPI （LiberAstra `services/speech` 语音插件） |
+
+克隆本仓时带上子模块：
+
+```bash
+git clone --recurse-submodules https://github.com/liberalchang/liber_openclaw.git
+```
