@@ -6,9 +6,9 @@ import json
 import sys
 import warnings
 from pathlib import Path
-from unittest.mock import MagicMock
 
 import pytest
+import requests
 
 SCRIPT_DIR = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPT_DIR))
@@ -462,3 +462,199 @@ def test_legacy_non_default_discarded_fields_warn(tmp_path: Path) -> None:
     assert "batch_size" not in loaded["asr"]
     assert loaded["tts"]["options"].get("exaggeration") == 0.8
     assert any("废弃" in str(w.message) or "迁入" in str(w.message) for w in caught)
+
+
+@pytest.mark.parametrize(
+    "audio_url",
+    [
+        "@evil.example/steal.ogg",
+        "//evil.example/steal.ogg",
+        "HTTPS://evil.example/steal.ogg",
+        "http://user:pass@evil.example/steal.ogg",
+        ":pass@evil.example/steal.ogg",
+    ],
+)
+def test_download_rejects_url_bypass_forms(tmp_path: Path, audio_url: str) -> None:
+    """M-1：非 http 前缀 / 协议相对 / 大小写 / userinfo 均不得绕过同源校验。"""
+    config = _config(tmp_path)
+    with pytest.raises(client.ApiError):
+        client.download_audio_file(
+            config, audio_url, str(tmp_path / "out.ogg"), "ogg_opus"
+        )
+
+
+def test_resolve_audio_download_url_same_origin_relative() -> None:
+    assert (
+        client.resolve_audio_download_url(
+            "http://speech:5555", "/api/v1/results/a.ogg"
+        )
+        == "http://speech:5555/api/v1/results/a.ogg"
+    )
+
+
+def test_synthesize_text_respects_api_version_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M-2：synthesize_text 透传 api_version，强制走 v1。"""
+    config_path = tmp_path / "speechapi_config.json"
+    config_path.write_text(
+        json.dumps({"tts": {"model": "multilingual_v3"}, "global": {"api_version": "auto"}}),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("LIBER_API_BASE_URL", "http://speech:5555")
+    monkeypatch.setenv("LIBER_API_KEY", "secret-key")
+    captured: dict = {}
+
+    class SynthResponse:
+        status_code = 200
+        text = "{}"
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {"audio_url": "/api/v1/results/tts.wav"}
+
+    class DownloadResponse:
+        status_code = 200
+        headers = {"Content-Type": "audio/wav"}
+        content = b"wav"
+        text = ""
+
+        def raise_for_status(self) -> None:
+            return None
+
+    def fake_request(method, url, **kwargs):
+        if method == "POST":
+            captured["url"] = url
+            return SynthResponse()
+        return DownloadResponse()
+
+    monkeypatch.setattr(client, "_request", fake_request)
+    original_load_env = client.load_env
+
+    def load_env_with_config(*args, **kwargs):
+        kwargs["config_path_override"] = str(config_path)
+        return original_load_env(*args, **kwargs)
+
+    monkeypatch.setattr(client, "load_env", load_env_with_config)
+    client.synthesize_text(
+        "你好",
+        base_url="http://speech:5555",
+        api_key="secret-key",
+        api_version="v1",
+        fmt="wav",
+        output_path=str(tmp_path / "out.wav"),
+    )
+    assert "/api/v1/tts/synthesize" in captured["url"]
+
+
+def test_transcribe_file_respects_api_version_override(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M-2：transcribe_file 透传 api_version=v1，不走 v2 上传。"""
+    audio = tmp_path / "a.wav"
+    audio.write_bytes(b"RIFF")
+    config_path = tmp_path / "speechapi_config.json"
+    config_path.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("LIBER_API_BASE_URL", "http://speech:5555")
+    monkeypatch.setenv("LIBER_API_KEY", "k")
+    captured: dict = {}
+
+    class Response:
+        status_code = 200
+        text = "{}"
+
+        def raise_for_status(self) -> None:
+            return None
+
+        def json(self) -> dict:
+            return {"text": "你好"}
+
+    def fake_request(method, url, **kwargs):
+        captured["url"] = url
+        captured["files"] = kwargs.get("files")
+        return Response()
+
+    def boom_upload(*a, **k):
+        raise AssertionError("v1 路径不应调用 upload_file")
+
+    monkeypatch.setattr(client, "_request", fake_request)
+    monkeypatch.setattr(client, "upload_file", boom_upload)
+    original_load_env = client.load_env
+
+    def load_env_with_config(*args, **kwargs):
+        kwargs["config_path_override"] = str(config_path)
+        return original_load_env(*args, **kwargs)
+
+    monkeypatch.setattr(client, "load_env", load_env_with_config)
+    result = client.transcribe_file(
+        str(audio),
+        base_url="http://speech:5555",
+        api_key="k",
+        api_version="v1",
+    )
+    assert result["text"] == "你好"
+    assert "/api/v1/asr/transcribe" in captured["url"]
+    assert captured["files"] is not None
+
+
+def test_raise_for_status_redacts_api_key() -> None:
+    """M-3：ApiError 不得回显 api_key。"""
+    secret = "super-secret-api-key-xyz"
+
+    class Response:
+        status_code = 401
+        text = f"unauthorized token={secret}"
+
+        def raise_for_status(self) -> None:
+            raise requests.HTTPError("401")
+
+    with pytest.raises(client.ApiError) as exc_info:
+        client._raise_for_status(Response(), "boom", api_key=secret)
+    message = str(exc_info.value)
+    assert secret not in message
+    assert "***" in message
+
+
+def test_download_json_error_redacts_api_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """M-3：download_audio_file JSON 错误路径脱敏。"""
+    secret = "leak-me-please-123"
+    config = _config(tmp_path)
+    config["api_key"] = secret
+
+    class Response:
+        status_code = 200
+        headers = {"Content-Type": "application/json"}
+        content = b"{}"
+        text = f'{{"detail":"bad key {secret}"}}'
+
+        def raise_for_status(self) -> None:
+            return None
+
+    monkeypatch.setattr(client, "_request", lambda *a, **k: Response())
+    with pytest.raises(client.ApiError) as exc_info:
+        client.download_audio_file(
+            config, "/api/v1/results/x.ogg", str(tmp_path / "o.ogg"), "ogg"
+        )
+    assert secret not in str(exc_info.value)
+
+
+def test_legacy_tts_options_prefer_explicit_options(tmp_path: Path) -> None:
+    """m-5：显式 tts.options 优先于旧顶层字段。"""
+    legacy = {
+        "tts": {
+            "model": "turbo",
+            "exaggeration": 0.1,
+            "options": {"exaggeration": 0.9},
+        },
+        "global": {},
+    }
+    path = tmp_path / "cfg.json"
+    path.write_text(json.dumps(legacy), encoding="utf-8")
+    with warnings.catch_warnings(record=True):
+        warnings.simplefilter("always")
+        loaded = client.load_config_json(path)
+    assert loaded["tts"]["options"]["exaggeration"] == 0.9

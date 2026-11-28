@@ -10,7 +10,7 @@ import warnings
 from datetime import datetime
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urlparse, urlunparse
 
 import requests
 
@@ -137,11 +137,12 @@ def _normalize_legacy_section(
             if value in (None, "default"):
                 continue
             if section == "tts":
-                # 旧版 TTS 顶层采样参数迁入 options，避免升级后直接打挂。
-                options[key] = value
-                _warn_config(
-                    f"speechapi_config.json tts.{key}={value!r} 已迁入 tts.options"
-                )
+                # 旧版 TTS 顶层采样参数迁入 options；显式 options 同名键优先。
+                if key not in options:
+                    options[key] = value
+                    _warn_config(
+                        f"speechapi_config.json tts.{key}={value!r} 已迁入 tts.options"
+                    )
             else:
                 _warn_config(
                     f"speechapi_config.json {section}.{key}={value!r} 已废弃，已忽略；"
@@ -317,13 +318,66 @@ def build_headers(api_key: str) -> dict[str, str]:
 
 
 def same_origin(url: str, origin: str) -> bool:
-    """比较绝对 URL 与配置 origin 的 scheme+netloc。"""
+    """比较绝对 URL 与配置 origin 的 scheme+host+port（忽略 userinfo）。"""
     left = urlparse(url)
     right = urlparse(origin)
+    left_scheme = (left.scheme or "").lower()
+    right_scheme = (right.scheme or "").lower()
+    left_host = (left.hostname or "").lower()
+    right_host = (right.hostname or "").lower()
+
+    def _default_port(scheme: str, port: int | None) -> int | None:
+        if port is not None:
+            return port
+        if scheme == "https":
+            return 443
+        if scheme == "http":
+            return 80
+        return None
+
     return (
-        (left.scheme or "").lower() == (right.scheme or "").lower()
-        and (left.netloc or "").lower() == (right.netloc or "").lower()
+        left_scheme == right_scheme
+        and left_host == right_host
+        and _default_port(left_scheme, left.port) == _default_port(right_scheme, right.port)
     )
+
+
+def resolve_audio_download_url(origin: str, audio_url: str) -> str:
+    """解析下载 URL：相对路径须以单个 / 开头；构造后无条件同源且禁止 userinfo。"""
+    raw = (audio_url or "").strip()
+    if not raw:
+        raise ApiError("audio_url 为空")
+    base = (origin or "").rstrip("/")
+    if not base:
+        raise ApiError("origin 为空，无法解析 audio_url")
+
+    lowered = raw.lower()
+    if raw.startswith("/") and not raw.startswith("//"):
+        full_url = f"{base}{raw}"
+    elif lowered.startswith("http://") or lowered.startswith("https://"):
+        full_url = raw
+    elif raw.startswith("//"):
+        scheme = urlparse(base).scheme or "http"
+        full_url = f"{scheme}:{raw}"
+    else:
+        # 拒绝 @evil.example 等可拼接成 userinfo 的危险形式
+        raise ApiError(
+            "拒绝非法 audio_url（须为 http(s) 绝对 URL，或以单个 / 开头的同源相对路径）"
+        )
+
+    parsed = urlparse(full_url)
+    if parsed.username is not None or parsed.password is not None:
+        raise ApiError("拒绝含用户名/密码的下载 URL")
+    if not parsed.scheme or not parsed.netloc:
+        raise ApiError("拒绝无效下载 URL")
+    if not same_origin(full_url, base):
+        raise ApiError(
+            f"拒绝下载跨源 URL: {parsed.hostname} "
+            f"(期望同源 {urlparse(base).hostname})"
+        )
+    # 规范化：去掉可能残留的 userinfo（防御性）
+    safe = parsed._replace(netloc=parsed.netloc.split("@")[-1] if "@" in parsed.netloc else parsed.netloc)
+    return urlunparse(safe)
 
 
 def process_parameter(value: Any) -> Any:
@@ -450,18 +504,18 @@ def upload_file(
     timeout: float | None = None,
     retries: int = 0,
 ) -> str:
-    if (version or resolve_api_version(config)) != "v2":
+    if (version or resolve_api_version(config, timeout=timeout, retries=retries)) != "v2":
         raise ConfigError("文件上传需要语音服务 /api/v2")
     with path.open("rb") as handle:
         response = _request(
             "POST",
-            api_url(config, "files"),
+            api_url(config, "files", version=version),
             headers=build_headers(config["api_key"]),
             files={"file": (path.name, handle)},
             timeout=timeout or TTS_TIMEOUT,
             retries=retries,
         )
-    _raise_for_status(response, "file upload failed")
+    _raise_for_status(response, "file upload failed", api_key=config.get("api_key"))
     file_id = response.json().get("file_id")
     if not isinstance(file_id, str) or not file_id.strip():
         raise ApiError("file upload returned empty file_id")
@@ -484,24 +538,11 @@ def download_audio_file(
     timeout: float | None = None,
     retries: int = 0,
 ) -> Path | None:
+    api_key = config.get("api_key")
     try:
-        headers = build_headers(config.get("api_key", ""))
-        if audio_url.startswith("http"):
-            full_url = audio_url
-            # 绝对 URL 必须与配置 origin 同源，才允许携带 Authorization，防止 token 泄露。
-            if not same_origin(full_url, config["origin"]):
-                if headers.get("Authorization"):
-                    raise ApiError(
-                        "拒绝下载跨源绝对 URL（避免 Authorization 泄露到非同源主机）: "
-                        f"{urlparse(full_url).netloc}"
-                    )
-                # 无密钥时仍拒绝跨源，避免误把结果写到不可信主机
-                raise ApiError(
-                    f"拒绝下载跨源绝对 URL: {urlparse(full_url).netloc} "
-                    f"(期望同源 {urlparse(config['origin']).netloc})"
-                )
-        else:
-            full_url = f"{config['origin']}{audio_url}"
+        headers = build_headers(api_key or "")
+        # 构造后无条件同源校验，防止 @host / //host / HTTPS 大小写绕过。
+        full_url = resolve_audio_download_url(config["origin"], audio_url)
 
         if output_path:
             target_path = Path(output_path)
@@ -519,11 +560,12 @@ def download_audio_file(
             timeout=timeout or DEFAULT_TIMEOUT,
             retries=retries,
         )
-        response.raise_for_status()
+        _raise_for_status(response, "audio download failed", api_key=api_key)
 
         content_type = response.headers.get("Content-Type", "")
         if "json" in content_type.lower():
-            raise ApiError(f"Server returned error: {response.text[:500]}")
+            detail = _redact_secrets(response.text[:500], api_key)
+            raise ApiError(f"Server returned error: {detail}")
 
         target_path.write_bytes(response.content)
         if target_path.stat().st_size == 0:
@@ -532,7 +574,9 @@ def download_audio_file(
     except (requests.RequestException, ApiError, ConfigError):
         raise
     except Exception as exc:
-        raise ApiError(f"Failed to download audio file: {exc}") from exc
+        raise ApiError(
+            f"Failed to download audio file: {_redact_secrets(str(exc), api_key)}"
+        ) from exc
 
 
 def check_health(
@@ -545,14 +589,14 @@ def check_health(
         timeout=timeout or DEFAULT_TIMEOUT,
         retries=retries,
     )
-    _raise_for_status(response, "health check failed")
+    _raise_for_status(response, "health check failed", api_key=config.get("api_key"))
     return response.json()
 
 
 def list_models(
     config: dict[str, Any], *, timeout: float | None = None, retries: int = 0
 ) -> dict[str, Any]:
-    version = resolve_api_version(config)
+    version = resolve_api_version(config, timeout=timeout, retries=retries)
     response = _request(
         "GET",
         api_url(config, "models", version=version),
@@ -560,7 +604,7 @@ def list_models(
         timeout=timeout or DEFAULT_TIMEOUT,
         retries=retries,
     )
-    _raise_for_status(response, "models request failed")
+    _raise_for_status(response, "models request failed", api_key=config.get("api_key"))
     return response.json()
 
 
@@ -578,7 +622,7 @@ def fetch_help(
         raise ValueError("指定 model 时必须同时指定 function")
     if fmt not in {"json", "markdown"}:
         raise ValueError(f"Invalid help format: {fmt}")
-    if resolve_api_version(config) != "v2":
+    if resolve_api_version(config, timeout=timeout, retries=retries) != "v2":
         raise ConfigError("Help 接口需要语音服务 /api/v2")
 
     path = "help"
@@ -597,7 +641,7 @@ def fetch_help(
         timeout=timeout or DEFAULT_TIMEOUT,
         retries=retries,
     )
-    _raise_for_status(response, "help request failed")
+    _raise_for_status(response, "help request failed", api_key=config.get("api_key"))
     return response.text if fmt == "markdown" else response.json()
 
 
@@ -611,10 +655,11 @@ def transcribe_file(
     *,
     base_url: str | None = None,
     api_key: str | None = None,
+    api_version: str | None = None,
     timeout: float | None = None,
     retries: int = 0,
 ) -> dict[str, Any] | str:
-    config = load_env(base_url, api_key)
+    config = load_env(base_url, api_key, api_version_override=api_version)
     file_path = Path(audio_path)
     if not file_path.exists() or not file_path.is_file():
         raise FileNotFoundError(f"Audio file not found: {file_path}")
@@ -630,10 +675,12 @@ def transcribe_file(
     overrides = {"language": language, "task": task, "model": model}
     overrides.update(options or {})
     payload = build_asr_payload(config, overrides)
-    version = resolve_api_version(config)
+    version = resolve_api_version(config, timeout=timeout, retries=retries)
 
     if version == "v2":
-        payload["file_id"] = upload_file(config, file_path, version=version)
+        payload["file_id"] = upload_file(
+            config, file_path, version=version, timeout=timeout, retries=retries
+        )
         if output_mode != "json":
             payload["response_format"] = output_mode
         response = _request(
@@ -644,7 +691,9 @@ def transcribe_file(
             timeout=timeout or TTS_TIMEOUT,
             retries=retries,
         )
-        _raise_for_status(response, "ASR transcription failed")
+        _raise_for_status(
+            response, "ASR transcription failed", api_key=config.get("api_key")
+        )
         if output_mode != "json":
             text = response.text
             if not text.strip():
@@ -652,6 +701,10 @@ def transcribe_file(
             return text
         result = response.json()
     else:
+        if output_mode in {"srt", "vtt"}:
+            raise ConfigError(
+                "服务端是 v1，不支持 srt/vtt 字幕输出；请使用 /api/v2"
+            )
         ensure_v1_compatible("asr", payload)
         with file_path.open("rb") as handle:
             response = _request(
@@ -663,7 +716,9 @@ def transcribe_file(
                 timeout=timeout or TTS_TIMEOUT,
                 retries=retries,
             )
-        _raise_for_status(response, "ASR transcription failed")
+        _raise_for_status(
+            response, "ASR transcription failed", api_key=config.get("api_key")
+        )
         result = response.json()
 
     text = result.get("text", "")
@@ -684,10 +739,11 @@ def synthesize_text(
     *,
     base_url: str | None = None,
     api_key: str | None = None,
+    api_version: str | None = None,
     timeout: float | None = None,
     retries: int = 0,
 ) -> dict[str, Any]:
-    config = load_env(base_url, api_key)
+    config = load_env(base_url, api_key, api_version_override=api_version)
     cleaned_text = (text or "").strip()
     if not cleaned_text:
         raise ValueError("TTS text must not be empty")
@@ -709,12 +765,14 @@ def synthesize_text(
     }
     overrides.update(options or {})
     payload = build_tts_payload(config, overrides)
-    version = resolve_api_version(config)
+    version = resolve_api_version(config, timeout=timeout, retries=retries)
     clone_path = resolve_clone_audio(config, clone_audio)
 
     if version == "v2":
         if clone_path is not None:
-            payload["prompt_file_id"] = upload_file(config, clone_path, version=version)
+            payload["prompt_file_id"] = upload_file(
+                config, clone_path, version=version, timeout=timeout, retries=retries
+            )
         response = _request(
             "POST",
             api_url(config, "tts/synthesize", version=version),
@@ -748,7 +806,7 @@ def synthesize_text(
                 retries=retries,
             )
 
-    _raise_for_status(response, "TTS synthesis failed")
+    _raise_for_status(response, "TTS synthesis failed", api_key=config.get("api_key"))
     result = response.json()
     audio_url = result.get("audio_url", "")
     if not isinstance(audio_url, str) or not audio_url.strip():
@@ -778,11 +836,12 @@ def convert_voice(
     *,
     base_url: str | None = None,
     api_key: str | None = None,
+    api_version: str | None = None,
     timeout: float | None = None,
     retries: int = 0,
 ) -> dict[str, Any]:
-    config = load_env(base_url, api_key)
-    if resolve_api_version(config) != "v2":
+    config = load_env(base_url, api_key, api_version_override=api_version)
+    if resolve_api_version(config, timeout=timeout, retries=retries) != "v2":
         raise ConfigError("换音需要语音服务 /api/v2")
 
     source = Path(source_path)
@@ -799,8 +858,12 @@ def convert_voice(
     }
     overrides.update(options or {})
     payload = build_vc_payload(config, overrides)
-    payload["file_id"] = upload_file(config, source)
-    payload["prompt_file_id"] = upload_file(config, prompt)
+    payload["file_id"] = upload_file(
+        config, source, timeout=timeout, retries=retries
+    )
+    payload["prompt_file_id"] = upload_file(
+        config, prompt, timeout=timeout, retries=retries
+    )
     response = _request(
         "POST",
         api_url(config, "vc/convert"),
@@ -809,7 +872,7 @@ def convert_voice(
         timeout=timeout or TTS_TIMEOUT,
         retries=retries,
     )
-    _raise_for_status(response, "VC conversion failed")
+    _raise_for_status(response, "VC conversion failed", api_key=config.get("api_key"))
     result = response.json()
     audio_url = result.get("audio_url", "")
     if not isinstance(audio_url, str) or not audio_url.strip():
@@ -841,11 +904,16 @@ def _redact_secrets(text: str, api_key: str | None = None) -> str:
     return text.replace(key, "***")
 
 
-def _raise_for_status(response: requests.Response, message: str) -> None:
+def _raise_for_status(
+    response: requests.Response,
+    message: str,
+    *,
+    api_key: str | None = None,
+) -> None:
     try:
         response.raise_for_status()
     except requests.HTTPError as exc:
-        detail = _redact_secrets(response.text[:1000])
+        detail = _redact_secrets(response.text[:1000], api_key)
         raise ApiError(f"{message}: HTTP {response.status_code}: {detail}") from exc
 
 
@@ -1050,6 +1118,10 @@ def main() -> None:
                 if value is not None:
                     options[key] = value
 
+            batch_output = (
+                str(config["config_json"]["global"].get("asr_output", "json")).strip().lower()
+                or "json"
+            )
             items: list[Any] = []
             for path in paths:
                 item = transcribe_file(
@@ -1061,6 +1133,7 @@ def main() -> None:
                     options=options,
                     base_url=args.base_url,
                     api_key=args.api_key,
+                    api_version=args.api_version,
                     timeout=args.timeout,
                     retries=args.retries,
                 )
@@ -1070,7 +1143,7 @@ def main() -> None:
                         "text": ".txt",
                         "srt": ".srt",
                         "vtt": ".vtt",
-                    }.get(args.output or "json", ".json")
+                    }.get(batch_output, ".json")
                     out_path = path.with_suffix(suffix)
                     out_path.write_text(
                         json.dumps(item, ensure_ascii=False, indent=2)
@@ -1111,6 +1184,7 @@ def main() -> None:
                 options=options,
                 base_url=args.base_url,
                 api_key=args.api_key,
+                api_version=args.api_version,
                 timeout=args.timeout,
                 retries=args.retries,
             )
@@ -1134,6 +1208,7 @@ def main() -> None:
                 options=options,
                 base_url=args.base_url,
                 api_key=args.api_key,
+                api_version=args.api_version,
                 timeout=args.timeout,
                 retries=args.retries,
             )
