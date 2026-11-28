@@ -45,6 +45,7 @@ describe("network-policy", () => {
     const ok = assertSameOriginDownload(
       "/api/v1/results/a.ogg",
       "http://10.10.12.140:5555",
+      true,
     );
     expect(ok.origin).toBe("http://10.10.12.140:5555");
 
@@ -52,7 +53,28 @@ describe("network-policy", () => {
       assertSameOriginDownload(
         "http://evil.example/steal.ogg",
         "http://10.10.12.140:5555",
+        true,
       ),
     ).toThrow(/跨源/);
+  });
+
+  it("拒绝含 userinfo 的 audio_url", () => {
+    expect(() =>
+      assertSameOriginDownload(
+        "http://user:pass@10.10.12.140:5555/api/v1/results/a.ogg",
+        "http://10.10.12.140:5555",
+        true,
+      ),
+    ).toThrow(/userinfo/);
+  });
+
+  it("assertSameOriginDownload 遵循 allowPrivateNetwork=false", () => {
+    expect(() =>
+      assertSameOriginDownload(
+        "/api/v1/results/a.ogg",
+        "http://10.10.12.140:5555",
+        false,
+      ),
+    ).toThrow(/私网/);
   });
 });

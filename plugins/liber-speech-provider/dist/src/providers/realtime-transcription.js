@@ -55,13 +55,16 @@ class LiberRealtimeTranscriptionSession {
         const remaining = this.maxBytes - this.totalBytes;
         if (remaining <= 0) {
             this.truncated = true;
+            console.warn(`[liber-speech] 听写已达上限 ${this.maxBytes} bytes，后续音频截断`);
             return;
         }
         const slice = audio.length > remaining ? audio.subarray(0, remaining) : audio;
         this.chunks.push(Buffer.from(slice));
         this.totalBytes += slice.length;
-        if (audio.length > remaining)
+        if (audio.length > remaining) {
             this.truncated = true;
+            console.warn(`[liber-speech] 听写已达上限 ${this.maxBytes} bytes，后续音频截断`);
+        }
     }
     isConnected() {
         return this.connected && !this.closed;
@@ -94,8 +97,8 @@ class LiberRealtimeTranscriptionSession {
         try {
             this.req.assertCurrent?.();
         }
-        catch (err) {
-            this.req.onError?.(err instanceof Error ? err : createLiberError("VALIDATION_FAILED", String(err)));
+        catch {
+            // assertCurrent 失败：静默中止，不报 onError
             emitClose();
             return;
         }
@@ -109,6 +112,7 @@ class LiberRealtimeTranscriptionSession {
             const config = resolveLiberSpeechConfig({
                 cfg: this.req.cfg,
                 providerConfig: this.req.providerConfig,
+                overlay: "realtime",
             });
             const client = new LiberSpeechClient(config);
             const wav = ulawToWav(ulaw);
@@ -120,6 +124,13 @@ class LiberRealtimeTranscriptionSession {
                 mode: config.realtimeApiMode === "v2" ? "v2" : "v1-single-rtt",
                 timeoutMs: config.asrTimeoutMs,
             });
+            // ASR 返回后再验一次，失败则丢弃文本且不报错
+            try {
+                this.req.assertCurrent?.();
+            }
+            catch {
+                return;
+            }
             const text = result.text.trim();
             // 严格：不发 onPartial，仅一次最终文本
             if (text) {

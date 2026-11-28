@@ -177,4 +177,102 @@ describe("speech-client", () => {
       "[REDACTED_SECRET]",
     );
   });
+
+  it("M-3: /api/v2/help 401 视为 v2，不误降 v1", async () => {
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (String(url).includes("/api/v2/help")) return jsonResponse({ detail: "no" }, 401);
+      return jsonResponse({}, 404);
+    }) as unknown as typeof fetch;
+    const client = new LiberSpeechClient(
+      parseLiberSpeechConfig({
+        baseUrl: "http://10.10.12.140:5555",
+        apiKey: "k",
+        apiVersion: "auto",
+        allowPrivateNetwork: true,
+      }),
+      { fetchImpl },
+    );
+    expect(await client.resolveApiVersion()).toBe("v2");
+  });
+
+  it("M-3: 503 不污染后续探测缓存", async () => {
+    let helpHits = 0;
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (String(url).includes("/api/v2/help")) {
+        helpHits += 1;
+        if (helpHits === 1) return jsonResponse({ detail: "busy" }, 503);
+        return jsonResponse({ ok: true }, 200);
+      }
+      return jsonResponse({}, 404);
+    }) as unknown as typeof fetch;
+    const client = new LiberSpeechClient(
+      parseLiberSpeechConfig({
+        baseUrl: "http://10.10.12.140:5555",
+        apiKey: "k",
+        apiVersion: "auto",
+        allowPrivateNetwork: true,
+      }),
+      { fetchImpl },
+    );
+    expect(await client.resolveApiVersion()).toBe("v1"); // 本次回退
+    expect(await client.resolveApiVersion()).toBe("v2"); // 未锁死，再次探测成功
+    expect(helpHits).toBe(2);
+  });
+
+  it("M-2: 带 Authorization 的跨源 302 被拒绝且不请求外站", async () => {
+    const requested: string[] = [];
+    const fetchImpl = vi.fn(async (url: string) => {
+      requested.push(String(url));
+      if (String(url).includes("/api/v1/results/")) {
+        return new Response(null, {
+          status: 302,
+          headers: { location: "https://evil.example/steal.ogg" },
+        });
+      }
+      return jsonResponse({}, 404);
+    }) as unknown as typeof fetch;
+
+    const client = new LiberSpeechClient(
+      parseLiberSpeechConfig({
+        baseUrl: "http://10.10.12.140:5555",
+        apiKey: "leak-me-please-12345",
+        apiVersion: "v1",
+        allowPrivateNetwork: true,
+      }),
+      { fetchImpl },
+    );
+    await expect(
+      client.downloadAudio("/api/v1/results/t.ogg", 5000),
+    ).rejects.toThrow(/跨源 redirect/);
+    expect(requested.some((u) => u.includes("evil.example"))).toBe(false);
+  });
+
+  it("M-6: 裸回显 apiKey（无键名前缀）仍被精确脱敏", async () => {
+    const rawKey = "naked-secret-key-abcdef";
+    const fetchImpl = vi.fn(async () =>
+      jsonResponse({ detail: `rejected ${rawKey}` }, 401),
+    ) as unknown as typeof fetch;
+    const client = new LiberSpeechClient(
+      parseLiberSpeechConfig({
+        baseUrl: "http://10.10.12.140:5555",
+        apiKey: rawKey,
+        apiVersion: "v1",
+        allowPrivateNetwork: true,
+      }),
+      { fetchImpl },
+    );
+    try {
+      await client.transcribeAudio({
+        buffer: Buffer.alloc(8),
+        fileName: "a.wav",
+        mode: "v1-single-rtt",
+      });
+      expect.fail("should throw");
+    } catch (err) {
+      const msg = String((err as Error).message);
+      expect(msg).not.toContain(rawKey);
+      expect(msg).toContain("[REDACTED_SECRET]");
+    }
+    expect(redactSensitive(`rejected ${rawKey}`, [rawKey])).not.toContain(rawKey);
+  });
 });

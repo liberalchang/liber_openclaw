@@ -16,11 +16,13 @@ export declare class LiberSpeechClient {
     private readonly baseOrigin;
     constructor(config: LiberSpeechConfig, deps?: SpeechClientDeps);
     private authHeaders;
+    private secrets;
     private guardedFetch;
     private readBodyLimited;
     private readJson;
     private withRetries;
     private assertOk;
+    private cacheVersion;
     resolveApiVersion(): Promise<"v1" | "v2">;
     /** 测试用：清空版本探测缓存 */
     static clearVersionCache(): void;

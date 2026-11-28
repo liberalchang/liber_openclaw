@@ -71,9 +71,13 @@ npm run build
     provider: "liber-speech",
     realtime: {
       mode: "stt-tts",
-      transcriptionProvider: "liber-speech",
+      // TalkRealtimeSchema（strictObject）键名是 provider，不是 transcriptionProvider
+      provider: "liber-speech",
       providers: {
-        "liber-speech": { language: "zh" }
+        "liber-speech": {
+          language: "zh",
+          // inputTranscriptionModel: "large-v3-turbo"
+        }
       }
     },
     providers: {
@@ -104,7 +108,7 @@ npm run build
 - 语音条宿主 `outputFormat`：`"opus"`；Liber 后端 `format: "ogg_opus"`，文件后缀 `.ogg`，`voiceCompatible: true`
 - `RealtimeTranscriptionSession.close()` 为同步 `void`；最终文本经 `onTranscript` 异步送达
 - contracts：`speechProviders` / `mediaUnderstandingProviders` / `realtimeTranscriptionProviders`
-- 配置路径以 `messages.tts` + `talk.realtime` 为准
+- 配置路径以 `messages.tts` + `talk.realtime.provider` 为准（勿写 `transcriptionProvider`）
 
 ## 排障
 

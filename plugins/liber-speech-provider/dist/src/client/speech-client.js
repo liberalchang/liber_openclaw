@@ -1,8 +1,39 @@
 import { createLiberError, classifyFetchFailure, isLiberSpeechError } from "./errors.js";
 import { assertSameOriginDownload, assertUrlAllowedByPrivateNetworkPolicy, MAX_FETCH_REDIRECTS, } from "./network-policy.js";
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const VERSION_CACHE_TTL_MS = 5 * 60_000;
 const VERSION_CACHE = new Map();
 const MAX_RESPONSE_BYTES = 50 * 1024 * 1024;
+function headersHaveAuthorization(headers) {
+    if (!headers)
+        return false;
+    if (typeof Headers !== "undefined" && headers instanceof Headers) {
+        return Boolean(headers.get("authorization"));
+    }
+    if (Array.isArray(headers)) {
+        return headers.some((pair) => String(pair[0] ?? "").toLowerCase() === "authorization");
+    }
+    return Object.keys(headers).some((k) => k.toLowerCase() === "authorization");
+}
+function stripAuthorizationHeader(headers) {
+    if (!headers)
+        return headers;
+    if (typeof Headers !== "undefined" && headers instanceof Headers) {
+        const next = new Headers(headers);
+        next.delete("authorization");
+        return next;
+    }
+    if (Array.isArray(headers)) {
+        return headers.filter((pair) => String(pair[0] ?? "").toLowerCase() !== "authorization");
+    }
+    const next = {};
+    for (const [k, v] of Object.entries(headers)) {
+        if (k.toLowerCase() === "authorization")
+            continue;
+        next[k] = String(v);
+    }
+    return next;
+}
 export class LiberSpeechClient {
     config;
     fetchImpl;
@@ -23,13 +54,18 @@ export class LiberSpeechClient {
             return {};
         return { Authorization: `Bearer ${this.config.apiKey}` };
     }
+    secrets() {
+        return this.config.apiKey ? [this.config.apiKey] : [];
+    }
     async guardedFetch(url, init) {
         let current = url;
         let redirectCount = 0;
         let method = (init?.method ?? "GET").toUpperCase();
         let body = init?.body;
-        const headers = init?.headers;
+        let headers = init?.headers;
         const signal = init?.signal;
+        const requireSameOrigin = init?.requireSameOrigin === true || headersHaveAuthorization(headers);
+        const startOrigin = new URL(url).origin;
         while (true) {
             assertUrlAllowedByPrivateNetworkPolicy(current, this.config.allowPrivateNetwork);
             let res;
@@ -44,7 +80,7 @@ export class LiberSpeechClient {
                 });
             }
             catch (err) {
-                throw classifyFetchFailure(err, `HTTP ${method} ${current}`);
+                throw classifyFetchFailure(err, `HTTP ${method} ${current}`, this.secrets());
             }
             if (!REDIRECT_STATUSES.has(res.status)) {
                 const finalUrl = typeof res.url === "string" && res.url ? res.url : current;
@@ -53,13 +89,21 @@ export class LiberSpeechClient {
             }
             redirectCount += 1;
             if (redirectCount > MAX_FETCH_REDIRECTS) {
-                throw createLiberError("VALIDATION_FAILED", `redirect 次数超过上限 ${MAX_FETCH_REDIRECTS}`);
+                throw createLiberError("VALIDATION_FAILED", `redirect 次数超过上限 ${MAX_FETCH_REDIRECTS}`, undefined, this.secrets());
             }
             const location = res.headers.get("location");
             if (!location) {
-                throw createLiberError("VALIDATION_FAILED", `redirect 响应缺少 Location（HTTP ${res.status}）`);
+                throw createLiberError("VALIDATION_FAILED", `redirect 响应缺少 Location（HTTP ${res.status}）`, undefined, this.secrets());
             }
             const nextUrl = new URL(location, current).toString();
+            const nextOrigin = new URL(nextUrl).origin;
+            if (requireSameOrigin && nextOrigin !== startOrigin) {
+                throw createLiberError("DOWNLOAD_FAILED", `拒绝跨源 redirect（${startOrigin} → ${nextOrigin}），已阻止携带凭证`, { from: startOrigin, to: nextOrigin }, this.secrets());
+            }
+            // 即便未强制同源，跨源也绝不能继续携带 Authorization
+            if (nextOrigin !== startOrigin) {
+                headers = stripAuthorizationHeader(headers);
+            }
             assertUrlAllowedByPrivateNetworkPolicy(nextUrl, this.config.allowPrivateNetwork);
             if (res.status === 303 ||
                 ((res.status === 301 || res.status === 302) && method !== "GET" && method !== "HEAD")) {
@@ -74,12 +118,12 @@ export class LiberSpeechClient {
         if (declared != null && declared !== "") {
             const n = Number(declared);
             if (Number.isFinite(n) && n > MAX_RESPONSE_BYTES) {
-                throw createLiberError("API_ERROR", `响应 Content-Length ${n} 超过上限 ${MAX_RESPONSE_BYTES} bytes`);
+                throw createLiberError("API_ERROR", `响应 Content-Length ${n} 超过上限 ${MAX_RESPONSE_BYTES} bytes`, undefined, this.secrets());
             }
         }
         const ab = await res.arrayBuffer();
         if (ab.byteLength > MAX_RESPONSE_BYTES) {
-            throw createLiberError("API_ERROR", `响应体 ${ab.byteLength} bytes 超过上限 ${MAX_RESPONSE_BYTES} bytes`);
+            throw createLiberError("API_ERROR", `响应体 ${ab.byteLength} bytes 超过上限 ${MAX_RESPONSE_BYTES} bytes`, undefined, this.secrets());
         }
         return Buffer.from(ab);
     }
@@ -89,7 +133,7 @@ export class LiberSpeechClient {
             return JSON.parse(text);
         }
         catch {
-            throw createLiberError("API_ERROR", "响应 JSON 解析失败");
+            throw createLiberError("API_ERROR", "响应 JSON 解析失败", undefined, this.secrets());
         }
     }
     async withRetries(label, fn, retries = 2) {
@@ -115,7 +159,7 @@ export class LiberSpeechClient {
         }
         if (isLiberSpeechError(lastErr))
             throw lastErr;
-        throw classifyFetchFailure(lastErr, label);
+        throw classifyFetchFailure(lastErr, label, this.secrets());
     }
     async assertOk(res, context) {
         if (res.ok)
@@ -128,8 +172,12 @@ export class LiberSpeechClient {
         catch {
             /* ignore */
         }
-        throw createLiberError("API_ERROR", `${context} 失败（HTTP ${res.status}）: ${detail}`, {
-            status: res.status,
+        throw createLiberError("API_ERROR", `${context} 失败（HTTP ${res.status}）: ${detail}`, { status: res.status }, this.secrets());
+    }
+    cacheVersion(version) {
+        VERSION_CACHE.set(this.baseOrigin, {
+            version,
+            expiresAt: this.now() + VERSION_CACHE_TTL_MS,
         });
     }
     async resolveApiVersion() {
@@ -137,8 +185,8 @@ export class LiberSpeechClient {
             return this.config.apiVersion;
         }
         const cached = VERSION_CACHE.get(this.baseOrigin);
-        if (cached)
-            return cached;
+        if (cached && cached.expiresAt > this.now())
+            return cached.version;
         try {
             const res = await this.guardedFetch(`${this.baseOrigin}/api/v2/help`, {
                 method: "GET",
@@ -146,15 +194,26 @@ export class LiberSpeechClient {
                 signal: AbortSignal.timeout(this.config.timeoutMs),
             });
             if (res.status === 200) {
-                VERSION_CACHE.set(this.baseOrigin, "v2");
+                this.cacheVersion("v2");
                 return "v2";
             }
+            // 401/403：路由存在，仅鉴权失败 → 视为 v2，短 TTL 缓存
+            if (res.status === 401 || res.status === 403) {
+                this.cacheVersion("v2");
+                return "v2";
+            }
+            // 仅 404 判定为无 v2
+            if (res.status === 404) {
+                this.cacheVersion("v1");
+                return "v1";
+            }
+            // 5xx 等：本次回退 v1，但不污染缓存
+            return "v1";
         }
         catch {
-            /* fall through to v1 */
+            // 网络瞬断：本次回退，不写缓存
+            return "v1";
         }
-        VERSION_CACHE.set(this.baseOrigin, "v1");
-        return "v1";
     }
     /** 测试用：清空版本探测缓存 */
     static clearVersionCache() {
@@ -201,7 +260,7 @@ export class LiberSpeechClient {
         });
         const json = (await this.readJson(res));
         if (!json.file_id?.trim()) {
-            throw createLiberError("API_ERROR", "file upload 未返回 file_id");
+            throw createLiberError("API_ERROR", "file upload 未返回 file_id", undefined, this.secrets());
         }
         return json.file_id.trim();
     }
@@ -216,7 +275,7 @@ export class LiberSpeechClient {
     }
     async transcribeAudio(opts) {
         if (!opts.buffer?.length) {
-            throw createLiberError("EMPTY_AUDIO", "音频缓冲区为空");
+            throw createLiberError("EMPTY_AUDIO", "音频缓冲区为空", undefined, this.secrets());
         }
         const timeoutMs = opts.timeoutMs ?? this.config.asrTimeoutMs;
         const language = opts.language ?? this.config.asrLanguage;
@@ -305,7 +364,7 @@ export class LiberSpeechClient {
     async synthesize(opts) {
         const text = opts.text.trim();
         if (!text) {
-            throw createLiberError("VALIDATION_FAILED", "合成文本为空");
+            throw createLiberError("VALIDATION_FAILED", "合成文本为空", undefined, this.secrets());
         }
         const timeoutMs = opts.timeoutMs ?? this.config.ttsTimeoutMs;
         const model = opts.model ?? this.config.ttsModel;
@@ -359,7 +418,7 @@ export class LiberSpeechClient {
         });
         const json = (await this.readJson(res));
         if (!json.audio_url) {
-            throw createLiberError("API_ERROR", "tts v1 未返回 audio_url");
+            throw createLiberError("API_ERROR", "tts v1 未返回 audio_url", undefined, this.secrets());
         }
         const audioBuffer = await this.downloadAudio(json.audio_url, opts.timeoutMs);
         return { audioBuffer, format: opts.format, audioUrl: json.audio_url };
@@ -399,27 +458,28 @@ export class LiberSpeechClient {
         });
         const json = (await this.readJson(res));
         if (!json.audio_url) {
-            throw createLiberError("API_ERROR", "tts v2 未返回 audio_url");
+            throw createLiberError("API_ERROR", "tts v2 未返回 audio_url", undefined, this.secrets());
         }
         const audioBuffer = await this.downloadAudio(json.audio_url, opts.timeoutMs);
         return { audioBuffer, format: opts.format, audioUrl: json.audio_url };
     }
     async downloadAudio(audioUrl, timeoutMs) {
-        const absolute = assertSameOriginDownload(audioUrl, this.baseOrigin);
-        // 仅同源才附带 Bearer
+        const absolute = assertSameOriginDownload(audioUrl, this.baseOrigin, this.config.allowPrivateNetwork);
+        // 仅同源才附带 Bearer；redirect 强制同源
         const res = await this.guardedFetch(absolute.toString(), {
             headers: this.authHeaders(),
             signal: AbortSignal.timeout(timeoutMs ?? this.config.ttsTimeoutMs),
+            requireSameOrigin: true,
         });
         await this.assertOk(res, "audio download");
         const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
         if (contentType.includes("json")) {
             const text = (await this.readBodyLimited(res)).toString("utf8").slice(0, 300);
-            throw createLiberError("DOWNLOAD_FAILED", `下载返回 JSON 而非音频: ${text}`);
+            throw createLiberError("DOWNLOAD_FAILED", `下载返回 JSON 而非音频: ${text}`, undefined, this.secrets());
         }
         const buf = await this.readBodyLimited(res);
         if (!buf.length) {
-            throw createLiberError("DOWNLOAD_FAILED", "下载的音频为空");
+            throw createLiberError("DOWNLOAD_FAILED", "下载的音频为空", undefined, this.secrets());
         }
         return buf;
     }

@@ -75,16 +75,23 @@ export function assertUrlAllowedByPrivateNetworkPolicy(
   }
 }
 
-/** 下载结果必须与 baseUrl 同源，防止跨源携带 Bearer */
+/** 下载结果必须与 baseUrl 同源，拒绝 userinfo，并遵循私网策略 */
 export function assertSameOriginDownload(
   audioUrl: string,
   baseOrigin: string,
+  allowPrivateNetwork: boolean,
 ): URL {
   let absolute: URL;
   try {
     absolute = new URL(audioUrl, baseOrigin);
   } catch {
     throw createLiberError("DOWNLOAD_FAILED", `非法 audio_url: ${audioUrl}`);
+  }
+  if (absolute.username || absolute.password) {
+    throw createLiberError(
+      "DOWNLOAD_FAILED",
+      "拒绝含 userinfo 的 audio_url（防止凭据走私）",
+    );
   }
   const base = new URL(baseOrigin);
   if (absolute.origin !== base.origin) {
@@ -94,6 +101,9 @@ export function assertSameOriginDownload(
       { requiredOrigin: base.origin, actualOrigin: absolute.origin },
     );
   }
-  assertUrlAllowedByPrivateNetworkPolicy(absolute.toString(), true);
+  assertUrlAllowedByPrivateNetworkPolicy(
+    absolute.toString(),
+    allowPrivateNetwork,
+  );
   return absolute;
 }

@@ -18,9 +18,16 @@ export function isLiberSpeechError(err) {
     const code = err.code;
     return typeof code === "string" && ERROR_CODES.has(code);
 }
-/** 剥离密钥、Token、本机绝对路径与堆栈噪声 */
-export function redactSensitive(text) {
-    return text
+/** 精确替换已知密钥后再跑正则脱敏 */
+export function redactSensitive(text, extraSecrets) {
+    let out = text;
+    for (const secret of extraSecrets ?? []) {
+        if (typeof secret !== "string" || !secret)
+            continue;
+        // 按字面量全局替换，避免裸回显 apiKey 漏网
+        out = out.split(secret).join("[REDACTED_SECRET]");
+    }
+    return out
         .replace(AUTH_SCHEME_RE, "[REDACTED_SECRET]")
         .replace(BARE_AUTH_RE, "[REDACTED_SECRET]")
         .replace(URL_CRED_RE, "://[REDACTED_SECRET]@")
@@ -29,29 +36,31 @@ export function redactSensitive(text) {
         .replace(/\n\s*at\s+[^\n]+/g, "")
         .trim();
 }
-function redactValue(value) {
+function redactValue(value, extraSecrets) {
     if (typeof value === "string")
-        return redactSensitive(value);
+        return redactSensitive(value, extraSecrets);
     if (Array.isArray(value))
-        return value.map(redactValue);
+        return value.map((v) => redactValue(v, extraSecrets));
     if (value && typeof value === "object") {
         const out = {};
         for (const [k, v] of Object.entries(value)) {
-            out[k] = SENSITIVE_KEY_RE.test(k) ? "[REDACTED_SECRET]" : redactValue(v);
+            out[k] = SENSITIVE_KEY_RE.test(k)
+                ? "[REDACTED_SECRET]"
+                : redactValue(v, extraSecrets);
         }
         return out;
     }
     return value;
 }
-export function createLiberError(code, message, details) {
-    const err = new Error(redactSensitive(message));
+export function createLiberError(code, message, details, extraSecrets) {
+    const err = new Error(redactSensitive(message, extraSecrets));
     err.code = code;
     if (details) {
-        err.details = redactValue(details);
+        err.details = redactValue(details, extraSecrets);
     }
     return err;
 }
-export function classifyFetchFailure(err, context) {
+export function classifyFetchFailure(err, context, extraSecrets) {
     const msg = err instanceof Error ? err.message : String(err);
     const name = err instanceof Error ? err.name : "";
     const lower = msg.toLowerCase();
@@ -60,7 +69,7 @@ export function classifyFetchFailure(err, context) {
         lower.includes("aborted") ||
         lower.includes("timeout") ||
         lower.includes("timed out")) {
-        return createLiberError("REQUEST_TIMEOUT", `${context} 超时: ${msg}`);
+        return createLiberError("REQUEST_TIMEOUT", `${context} 超时: ${msg}`, undefined, extraSecrets);
     }
     if (lower.includes("econnrefused") ||
         lower.includes("enotfound") ||
@@ -68,8 +77,8 @@ export function classifyFetchFailure(err, context) {
         lower.includes("network") ||
         lower.includes("unreachable") ||
         lower.includes("econnreset")) {
-        return createLiberError("NETWORK_UNREACHABLE", `Liber SpeechAPI 不可达（${context}）: ${msg}`);
+        return createLiberError("NETWORK_UNREACHABLE", `Liber SpeechAPI 不可达（${context}）: ${msg}`, undefined, extraSecrets);
     }
-    return createLiberError("API_ERROR", `${context}: ${msg}`);
+    return createLiberError("API_ERROR", `${context}: ${msg}`, undefined, extraSecrets);
 }
 //# sourceMappingURL=errors.js.map

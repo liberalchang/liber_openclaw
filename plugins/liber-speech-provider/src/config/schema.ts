@@ -14,6 +14,7 @@ import {
   DEFAULT_VOICE_NOTE_FORMAT,
   PLUGIN_ID,
 } from "./defaults.js";
+import { assertUrlAllowedByPrivateNetworkPolicy } from "../client/network-policy.js";
 import type {
   ApiVersionPref,
   LiberSpeechConfig,
@@ -82,6 +83,17 @@ function readTtsFormat(value: unknown, fallback: LiberTtsFormat): LiberTtsFormat
   return fallback;
 }
 
+/** 过滤 undefined，避免覆盖基线有效值 */
+export function filterDefined(
+  raw: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
 /** 从 openclaw 配置树读取插件条目 config */
 export function readPluginEntryConfig(
   cfg?: OpenClawConfigLike,
@@ -90,17 +102,32 @@ export function readPluginEntryConfig(
   return isRecord(entry?.config) ? entry!.config! : {};
 }
 
-/** 合并 messages.tts.providers / talk.providers 覆盖到插件配置 */
+export type ConfigOverlayKind = "tts" | "talk" | "realtime" | "all" | "none";
+
+/** 按场景选取 overlay（不互相串扰覆盖 providerConfig） */
+export function pickProviderOverlays(
+  cfg: OpenClawConfigLike | undefined,
+  kind: ConfigOverlayKind,
+): Record<string, unknown> {
+  if (!cfg || kind === "none") return {};
+  const tts = cfg.messages?.tts?.providers?.[PLUGIN_ID];
+  const talk = cfg.talk?.providers?.[PLUGIN_ID];
+  const realtime = cfg.talk?.realtime?.providers?.[PLUGIN_ID];
+  if (kind === "tts") return isRecord(tts) ? { ...tts } : {};
+  if (kind === "talk") return isRecord(talk) ? { ...talk } : {};
+  if (kind === "realtime") return isRecord(realtime) ? { ...realtime } : {};
+  // all：仅合并 tts（talk/realtime 由调用方 providerConfig 或专用 overlay 负责，避免串扰）
+  return isRecord(tts) ? { ...tts } : {};
+}
+
+/** @deprecated 保留导出；请用 pickProviderOverlays + resolveLiberSpeechConfig */
 export function mergeProviderOverlays(
   base: Record<string, unknown>,
   cfg?: OpenClawConfigLike,
 ): Record<string, unknown> {
-  const ttsOverlay = cfg?.messages?.tts?.providers?.[PLUGIN_ID];
-  const talkOverlay = cfg?.talk?.providers?.[PLUGIN_ID];
   return {
     ...base,
-    ...(isRecord(ttsOverlay) ? ttsOverlay : {}),
-    ...(isRecord(talkOverlay) ? talkOverlay : {}),
+    ...pickProviderOverlays(cfg, "all"),
   };
 }
 
@@ -123,8 +150,16 @@ export function parseLiberSpeechConfig(
     asrTimeoutMs: readPositiveInt(src.asrTimeoutMs, DEFAULT_ASR_TIMEOUT_MS),
     ttsTimeoutMs: readPositiveInt(src.ttsTimeoutMs, DEFAULT_TTS_TIMEOUT_MS),
     asrModel: readString(src.asrModel, DEFAULT_ASR_MODEL),
-    asrLanguage: readString(src.asrLanguage, DEFAULT_ASR_LANGUAGE),
-    realtimeAsrModel: readString(src.realtimeAsrModel, DEFAULT_REALTIME_ASR_MODEL),
+    // 听写/媒体：支持 TalkRealtime providers 的 language
+    asrLanguage: readString(
+      src.asrLanguage ?? src.language,
+      DEFAULT_ASR_LANGUAGE,
+    ),
+    // 听写模型：支持 inputTranscriptionModel / model 回退
+    realtimeAsrModel: readString(
+      src.realtimeAsrModel ?? src.inputTranscriptionModel ?? src.model,
+      DEFAULT_REALTIME_ASR_MODEL,
+    ),
     realtimeApiMode: readRealtimeMode(src.realtimeApiMode),
     maxDictationSeconds: Math.min(
       600,
@@ -133,13 +168,10 @@ export function parseLiberSpeechConfig(
     ttsModel: readString(src.ttsModel ?? src.model, DEFAULT_TTS_MODEL),
     ttsLanguage: readString(src.ttsLanguage ?? src.language, DEFAULT_TTS_LANGUAGE),
     defaultTtsFormat: readTtsFormat(src.defaultTtsFormat, DEFAULT_TTS_FORMAT),
-    voiceNoteFormat: "ogg_opus",
+    voiceNoteFormat: DEFAULT_VOICE_NOTE_FORMAT,
     normalizeLoudness: readBoolean(src.normalizeLoudness, false),
     targetLufs: readNumberInRange(src.targetLufs, -16, -40, -5) ?? -16,
   };
-
-  // 覆盖官方默认 voiceNoteFormat 枚举（仅允许 ogg_opus）
-  void DEFAULT_VOICE_NOTE_FORMAT;
 
   if (promptFilePath) config.promptFilePath = promptFilePath;
 
@@ -165,32 +197,57 @@ export function parseLiberSpeechConfig(
   return config;
 }
 
-/** 从宿主 cfg + providerConfig 解析最终插件配置 */
+/**
+ * 优先级：plugins.entries 基线 → 场景 overlay → providerConfig（最高，过滤 undefined）
+ * 听写场景：调用方/realtime overlay 的 language、inputTranscriptionModel 提升为 asr 字段。
+ */
 export function resolveLiberSpeechConfig(opts: {
   cfg?: OpenClawConfigLike;
   providerConfig?: Record<string, unknown>;
+  overlay?: ConfigOverlayKind;
 }): LiberSpeechConfig {
   const entry = readPluginEntryConfig(opts.cfg);
-  const merged = mergeProviderOverlays(
-    {
-      ...entry,
-      ...(isRecord(opts.providerConfig) ? opts.providerConfig : {}),
-    },
-    opts.cfg,
-  );
+  const overlayKind = opts.overlay ?? "all";
+  const overlay = pickProviderOverlays(opts.cfg, overlayKind);
+  const caller = isRecord(opts.providerConfig)
+    ? filterDefined(opts.providerConfig)
+    : {};
+  const merged: Record<string, unknown> = {
+    ...entry,
+    ...overlay,
+    ...caller,
+  };
+
+  // 仅听写/realtime 场景：language / inputTranscriptionModel 提升为 asr 字段
+  if (overlayKind === "realtime") {
+    const lang =
+      readOptionalString(caller.language) ?? readOptionalString(overlay.language);
+    if (lang && !readOptionalString(caller.asrLanguage)) {
+      merged.asrLanguage = lang;
+    }
+    const inputModel =
+      readOptionalString(caller.inputTranscriptionModel) ??
+      readOptionalString(overlay.inputTranscriptionModel);
+    if (inputModel && !readOptionalString(caller.realtimeAsrModel)) {
+      merged.realtimeAsrModel = inputModel;
+    }
+  }
+
   return parseLiberSpeechConfig(merged);
 }
 
 export function isLiberSpeechConfigured(opts: {
   cfg?: OpenClawConfigLike;
   providerConfig?: Record<string, unknown>;
+  overlay?: ConfigOverlayKind;
 }): boolean {
   try {
     const config = resolveLiberSpeechConfig(opts);
     if (!config.baseUrl) return false;
-    // 构造 URL 校验；私网策略在客户端内强制执行
-    // eslint-disable-next-line no-new
-    new URL(config.baseUrl);
+    assertUrlAllowedByPrivateNetworkPolicy(
+      config.baseUrl,
+      config.allowPrivateNetwork,
+    );
     return true;
   } catch {
     return false;

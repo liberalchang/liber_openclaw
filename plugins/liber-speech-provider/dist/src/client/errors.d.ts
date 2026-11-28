@@ -4,8 +4,8 @@ export type LiberSpeechError = Error & {
     details?: Record<string, unknown>;
 };
 export declare function isLiberSpeechError(err: unknown): err is LiberSpeechError;
-/** 剥离密钥、Token、本机绝对路径与堆栈噪声 */
-export declare function redactSensitive(text: string): string;
-export declare function createLiberError(code: LiberSpeechErrorCode, message: string, details?: Record<string, unknown>): LiberSpeechError;
-export declare function classifyFetchFailure(err: unknown, context: string): LiberSpeechError;
+/** 精确替换已知密钥后再跑正则脱敏 */
+export declare function redactSensitive(text: string, extraSecrets?: readonly string[]): string;
+export declare function createLiberError(code: LiberSpeechErrorCode, message: string, details?: Record<string, unknown>, extraSecrets?: readonly string[]): LiberSpeechError;
+export declare function classifyFetchFailure(err: unknown, context: string, extraSecrets?: readonly string[]): LiberSpeechError;
 //# sourceMappingURL=errors.d.ts.map

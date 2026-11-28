@@ -7,6 +7,6 @@ export declare const MAX_FETCH_REDIRECTS = 3;
 export declare function isPrivateOrLoopbackHostname(hostname: string): boolean;
 /** 按 allowPrivateNetwork 校验目标 URL（含 redirect 最终主机） */
 export declare function assertUrlAllowedByPrivateNetworkPolicy(url: string, allowPrivateNetwork: boolean): void;
-/** 下载结果必须与 baseUrl 同源，防止跨源携带 Bearer */
-export declare function assertSameOriginDownload(audioUrl: string, baseOrigin: string): URL;
+/** 下载结果必须与 baseUrl 同源，拒绝 userinfo，并遵循私网策略 */
+export declare function assertSameOriginDownload(audioUrl: string, baseOrigin: string, allowPrivateNetwork: boolean): URL;
 //# sourceMappingURL=network-policy.d.ts.map

@@ -45,6 +45,7 @@ export function resolveSynthesisFormat(req: SpeechSynthesisRequest): {
   const config = resolveLiberSpeechConfig({
     cfg: req.cfg,
     providerConfig: req.providerConfig,
+    overlay: "tts",
   });
   const overrideFormat = req.providerOverrides?.outputFormat ?? req.providerOverrides?.format;
   const override =
@@ -101,6 +102,7 @@ export async function synthesizeSpeech(
   const config = resolveLiberSpeechConfig({
     cfg: req.cfg,
     providerConfig: req.providerConfig,
+    overlay: "tts",
   });
   const format = resolveSynthesisFormat(req);
   const client = new LiberSpeechClient(config);
@@ -144,10 +146,11 @@ export async function synthesizeSpeech(
 export function resolveTalkConfig(
   ctx: SpeechProviderResolveTalkConfigContext,
 ): Record<string, unknown> {
-  return {
-    ...ctx.baseTtsConfig,
-    ...ctx.talkProviderConfig,
-  };
+  const merged: Record<string, unknown> = { ...ctx.baseTtsConfig };
+  for (const [k, v] of Object.entries(ctx.talkProviderConfig ?? {})) {
+    if (v !== undefined) merged[k] = v;
+  }
+  return merged;
 }
 
 export async function listVoices(

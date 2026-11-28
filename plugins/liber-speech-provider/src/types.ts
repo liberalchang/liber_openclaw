@@ -63,8 +63,12 @@ export type OpenClawConfigLike = {
     provider?: string;
     realtime?: {
       mode?: string;
-      transcriptionProvider?: string;
-      providers?: Record<string, Record<string, unknown>>;
+      /** OpenClaw TalkRealtimeSchema（strictObject）字段名为 provider */
+      provider?: string;
+      providers?: Record<
+        string,
+        Record<string, unknown> & { inputTranscriptionModel?: string }
+      >;
     };
     providers?: Record<string, Record<string, unknown>>;
   };

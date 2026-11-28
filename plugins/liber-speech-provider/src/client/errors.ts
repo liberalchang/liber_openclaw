@@ -36,9 +36,18 @@ export function isLiberSpeechError(err: unknown): err is LiberSpeechError {
   return typeof code === "string" && ERROR_CODES.has(code);
 }
 
-/** 剥离密钥、Token、本机绝对路径与堆栈噪声 */
-export function redactSensitive(text: string): string {
-  return text
+/** 精确替换已知密钥后再跑正则脱敏 */
+export function redactSensitive(
+  text: string,
+  extraSecrets?: readonly string[],
+): string {
+  let out = text;
+  for (const secret of extraSecrets ?? []) {
+    if (typeof secret !== "string" || !secret) continue;
+    // 按字面量全局替换，避免裸回显 apiKey 漏网
+    out = out.split(secret).join("[REDACTED_SECRET]");
+  }
+  return out
     .replace(AUTH_SCHEME_RE, "[REDACTED_SECRET]")
     .replace(BARE_AUTH_RE, "[REDACTED_SECRET]")
     .replace(URL_CRED_RE, "://[REDACTED_SECRET]@")
@@ -48,13 +57,15 @@ export function redactSensitive(text: string): string {
     .trim();
 }
 
-function redactValue(value: unknown): unknown {
-  if (typeof value === "string") return redactSensitive(value);
-  if (Array.isArray(value)) return value.map(redactValue);
+function redactValue(value: unknown, extraSecrets?: readonly string[]): unknown {
+  if (typeof value === "string") return redactSensitive(value, extraSecrets);
+  if (Array.isArray(value)) return value.map((v) => redactValue(v, extraSecrets));
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value)) {
-      out[k] = SENSITIVE_KEY_RE.test(k) ? "[REDACTED_SECRET]" : redactValue(v);
+      out[k] = SENSITIVE_KEY_RE.test(k)
+        ? "[REDACTED_SECRET]"
+        : redactValue(v, extraSecrets);
     }
     return out;
   }
@@ -65,11 +76,12 @@ export function createLiberError(
   code: LiberSpeechErrorCode,
   message: string,
   details?: Record<string, unknown>,
+  extraSecrets?: readonly string[],
 ): LiberSpeechError {
-  const err = new Error(redactSensitive(message)) as LiberSpeechError;
+  const err = new Error(redactSensitive(message, extraSecrets)) as LiberSpeechError;
   err.code = code;
   if (details) {
-    err.details = redactValue(details) as Record<string, unknown>;
+    err.details = redactValue(details, extraSecrets) as Record<string, unknown>;
   }
   return err;
 }
@@ -77,6 +89,7 @@ export function createLiberError(
 export function classifyFetchFailure(
   err: unknown,
   context: string,
+  extraSecrets?: readonly string[],
 ): LiberSpeechError {
   const msg = err instanceof Error ? err.message : String(err);
   const name = err instanceof Error ? err.name : "";
@@ -88,7 +101,12 @@ export function classifyFetchFailure(
     lower.includes("timeout") ||
     lower.includes("timed out")
   ) {
-    return createLiberError("REQUEST_TIMEOUT", `${context} 超时: ${msg}`);
+    return createLiberError(
+      "REQUEST_TIMEOUT",
+      `${context} 超时: ${msg}`,
+      undefined,
+      extraSecrets,
+    );
   }
   if (
     lower.includes("econnrefused") ||
@@ -101,7 +119,9 @@ export function classifyFetchFailure(
     return createLiberError(
       "NETWORK_UNREACHABLE",
       `Liber SpeechAPI 不可达（${context}）: ${msg}`,
+      undefined,
+      extraSecrets,
     );
   }
-  return createLiberError("API_ERROR", `${context}: ${msg}`);
+  return createLiberError("API_ERROR", `${context}: ${msg}`, undefined, extraSecrets);
 }
