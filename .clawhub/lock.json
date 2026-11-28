@@ -80,6 +80,21 @@
       "version": "1.1.1",
       "installedAt": 1795893536407,
       "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/dsa-stock-analysis": {
+      "version": "1.0.0",
+      "installedAt": 1795894474377,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/daily-stock-analysis": {
+      "version": "1.0.0",
+      "installedAt": 1795894479008,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/jianhao-travel-planner": {
+      "version": "1.1.0",
+      "installedAt": 1795894484729,
+      "ownerHandle": "liberalchang"
     }
   }
 }
