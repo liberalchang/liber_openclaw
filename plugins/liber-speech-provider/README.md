@@ -1,6 +1,9 @@
 # Liber Speech Provider（`liber-speech`）
 
-OpenClaw 语音提供商插件：一次注册三类能力，直连 Liber SpeechAPI（默认 `http://10.10.12.140:5555`）。
+OpenClaw 语音提供商插件：一次注册三类能力，直连 Liber SpeechAPI（默认 `http://127.0.0.1:5555`）。
+
+**后端仓库**：https://github.com/liberalchang/Liber_SpeechAPI  
+**维护镜像仓**：https://github.com/liberalchang/liber_openclaw （子模块路径 `Liber_SpeechAPI/`）
 
 | 能力 | 注册点 | 用途 |
 |---|---|---|
@@ -31,7 +34,7 @@ npm run build
       "liber-speech": {
         enabled: true,
         config: {
-          baseUrl: "http://10.10.12.140:5555",
+          baseUrl: "http://127.0.0.1:5555",
           apiKey: "${LIBER_API_KEY}",
           apiVersion: "auto",
           allowPrivateNetwork: true,

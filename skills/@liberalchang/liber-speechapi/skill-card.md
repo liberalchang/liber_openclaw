@@ -37,7 +37,8 @@ Mitigation: Client now rejects cross-origin absolute `audio_url` downloads so Au
 ## Reference(s):
 
 - [Liber SpeechAPI ClawHub listing](https://clawhub.ai/liberalchang/skills/liber-speechapi)
-- [Liber SpeechAPI project documentation](https://github.com/liberalchang/Liber_SpeechAPI)
+- [Liber SpeechAPI 后端仓库](https://github.com/liberalchang/Liber_SpeechAPI)
+- [维护镜像仓 liber_openclaw（子模块 Liber_SpeechAPI/）](https://github.com/liberalchang/liber_openclaw)
 - [Liber SpeechAPI Reference](references/api.md)
 - [Configuration](references/config.md)
 - [Parameters](references/parameters.md)

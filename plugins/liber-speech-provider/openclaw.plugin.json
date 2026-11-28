@@ -61,7 +61,7 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "baseUrl": { "type": "string", "default": "http://10.10.12.140:5555" },
+      "baseUrl": { "type": "string", "default": "http://127.0.0.1:5555" },
       "apiKey": { "type": "string" },
       "apiVersion": { "type": "string", "enum": ["auto", "v1", "v2"], "default": "auto" },
       "allowPrivateNetwork": { "type": "boolean", "default": true },

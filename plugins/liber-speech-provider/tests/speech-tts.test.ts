@@ -23,7 +23,7 @@ function baseReq(
         entries: {
           "liber-speech": {
             config: {
-              baseUrl: "http://10.10.12.140:5555",
+              baseUrl: "http://127.0.0.1:5555",
               apiVersion: "v1",
               allowPrivateNetwork: true,
               defaultTtsFormat: "ogg_opus",
@@ -58,7 +58,7 @@ describe("speech-tts", () => {
             entries: {
               "liber-speech": {
                 config: {
-                  baseUrl: "http://10.10.12.140:5555",
+                  baseUrl: "http://127.0.0.1:5555",
                   allowPrivateNetwork: true,
                   defaultTtsFormat: "wav",
                 },
@@ -100,7 +100,7 @@ describe("speech-tts", () => {
             entries: {
               "liber-speech": {
                 config: {
-                  baseUrl: "http://10.10.12.140:5555",
+                  baseUrl: "http://127.0.0.1:5555",
                   apiVersion: "v1",
                   allowPrivateNetwork: true,
                   promptFilePath: "C:/does/not/exist/clone.wav",
@@ -119,11 +119,11 @@ describe("speech-tts", () => {
   it("resolveTalkConfig 深度合并", () => {
     const merged = resolveTalkConfig({
       cfg: {},
-      baseTtsConfig: { baseUrl: "http://10.10.12.140:5555", model: "multilingual_v3" },
+      baseTtsConfig: { baseUrl: "http://127.0.0.1:5555", model: "multilingual_v3" },
       talkProviderConfig: { language: "zh", model: "turbo" },
       timeoutMs: 1000,
     });
-    expect(merged.baseUrl).toBe("http://10.10.12.140:5555");
+    expect(merged.baseUrl).toBe("http://127.0.0.1:5555");
     expect(merged.model).toBe("turbo");
     expect(merged.language).toBe("zh");
   });

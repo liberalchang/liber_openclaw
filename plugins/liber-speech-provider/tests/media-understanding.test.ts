@@ -56,7 +56,7 @@ describe("media-understanding", () => {
           entries: {
             "liber-speech": {
               config: {
-                baseUrl: "http://10.10.12.140:5555",
+                baseUrl: "http://127.0.0.1:5555",
                 apiVersion: "v1",
                 allowPrivateNetwork: true,
               },

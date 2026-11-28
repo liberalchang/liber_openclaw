@@ -13,7 +13,7 @@ plugins:
       enabled: true
       config:
         mode: local
-        baseUrl: http://10.10.12.140:8188
+        baseUrl: http://127.0.0.1:8188
         timeoutMs: 600000
         workflows:
           t2i: ~/.openclaw/workspace/workflows/comfy-plus/qwen-image-t2i.json

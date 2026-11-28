@@ -1,6 +1,9 @@
 # liber-speechapi 技能使用说明
 
-`liber-speechapi` 直连 Liber Speech 服务（默认远程 `http://10.10.12.140:5555`），提供高级 TTS / ASR / VC 与运维探测。
+`liber-speechapi` 直连 Liber Speech 服务（默认 `http://127.0.0.1:5555`），提供高级 TTS / ASR / VC 与运维探测。
+
+**后端仓库**：https://github.com/liberalchang/Liber_SpeechAPI  
+**维护镜像仓**：https://github.com/liberalchang/liber_openclaw （子模块路径 `Liber_SpeechAPI/`）
 
 ## 与 OpenClaw 语音插件的分工
 
@@ -16,7 +19,7 @@
 
 ## 前置条件
 
-- 语音服务已在显卡主机运行，默认端口 `5555`（例如 `http://10.10.12.140:5555`）
+- 语音服务已在本机或可达主机运行，默认端口 `5555`（例如 `http://127.0.0.1:5555`）
 - Python 3.10+
 - `pip install -r requirements.txt`（仅依赖 `requests`）
 
@@ -32,7 +35,7 @@
 
 `LIBER_API_BASE_URL` 推荐写裸 origin：
 
-- `http://10.10.12.140:5555`
+- `http://127.0.0.1:5555`
 - 仍兼容 `.../api/v1` 与 `.../api/v2`
 
 可选 `LIBER_API_VERSION=auto|v1|v2`，默认 `auto`。
@@ -45,15 +48,15 @@
 
 ```bash
 # 健康检查 / 模型 / 参数帮助
-python scripts/liber_speech_client.py health --base-url http://10.10.12.140:5555
-python scripts/liber_speech_client.py models --base-url http://10.10.12.140:5555
-python scripts/liber_speech_client.py help tts multilingual_v3 --base-url http://10.10.12.140:5555
+python scripts/liber_speech_client.py health --base-url http://127.0.0.1:5555
+python scripts/liber_speech_client.py models --base-url http://127.0.0.1:5555
+python scripts/liber_speech_client.py help tts multilingual_v3 --base-url http://127.0.0.1:5555
 
 # TTS（ogg_opus 本地保存为 .ogg）
-python scripts/liber_speech_client.py tts "测试语音合成" --language zh --format ogg_opus --base-url http://10.10.12.140:5555
+python scripts/liber_speech_client.py tts "测试语音合成" --language zh --format ogg_opus --base-url http://127.0.0.1:5555
 
 # ASR
-python scripts/liber_speech_client.py asr audio.ogg --language zh --base-url http://10.10.12.140:5555
+python scripts/liber_speech_client.py asr audio.ogg --language zh --base-url http://127.0.0.1:5555
 python scripts/liber_speech_client.py asr audio.wav --timestamps word --vad-filter --output srt
 
 # VC（需 v2）

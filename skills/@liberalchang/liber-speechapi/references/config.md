@@ -9,7 +9,7 @@
 | `LIBER_API_VERSION` | optional `auto` / `v1` / `v2` |
 
 ```env
-LIBER_API_BASE_URL=http://10.10.12.140:5555
+LIBER_API_BASE_URL=http://127.0.0.1:5555
 LIBER_API_KEY=your_api_key_here
 LIBER_API_VERSION=auto
 ```
@@ -124,8 +124,8 @@ v2-only parameters on a v1 server raise a configuration error.
 ## Quick start
 
 ```bash
-python scripts/liber_speech_client.py health --base-url http://10.10.12.140:5555
-python scripts/liber_speech_client.py help tts multilingual_v3 --base-url http://10.10.12.140:5555
+python scripts/liber_speech_client.py health --base-url http://127.0.0.1:5555
+python scripts/liber_speech_client.py help tts multilingual_v3 --base-url http://127.0.0.1:5555
 python scripts/liber_speech_client.py tts "你好，欢迎使用" --speed 0.9
 python scripts/liber_speech_client.py asr demo.wav --timestamps word
 python scripts/liber_speech_client.py vc demo.wav --prompt ref.wav --convert-all
