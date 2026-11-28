@@ -7,8 +7,9 @@ import {
 import { isLiberSpeechError } from "../src/client/errors.js";
 
 describe("network-policy", () => {
+  // 下列 10.0.0.5 仅为 RFC1918 私网策略样例，不是产品默认后端地址。
   it("识别私网与回环", () => {
-    expect(isPrivateOrLoopbackHostname("10.10.12.140")).toBe(true);
+    expect(isPrivateOrLoopbackHostname("10.0.0.5")).toBe(true);
     expect(isPrivateOrLoopbackHostname("192.168.1.1")).toBe(true);
     expect(isPrivateOrLoopbackHostname("127.0.0.1")).toBe(true);
     expect(isPrivateOrLoopbackHostname("localhost")).toBe(true);
@@ -16,10 +17,10 @@ describe("network-policy", () => {
     expect(isPrivateOrLoopbackHostname("8.8.8.8")).toBe(false);
   });
 
-  it("allowPrivateNetwork=true 放行 10.10.12.140", () => {
+  it("allowPrivateNetwork=true 放行 10.0.0.5（RFC1918 私网样例，非默认后端）", () => {
     expect(() =>
       assertUrlAllowedByPrivateNetworkPolicy(
-        "http://10.10.12.140:5555/api/v1/health",
+        "http://10.0.0.5:5555/api/v1/health",
         true,
       ),
     ).not.toThrow();
@@ -27,7 +28,7 @@ describe("network-policy", () => {
 
   it("allowPrivateNetwork=false 拦截私网", () => {
     try {
-      assertUrlAllowedByPrivateNetworkPolicy("http://10.10.12.140:5555/", false);
+      assertUrlAllowedByPrivateNetworkPolicy("http://10.0.0.5:5555/", false);
       expect.fail("should throw");
     } catch (err) {
       expect(isLiberSpeechError(err)).toBe(true);
@@ -44,15 +45,15 @@ describe("network-policy", () => {
   it("同源下载放行，跨源拒绝", () => {
     const ok = assertSameOriginDownload(
       "/api/v1/results/a.ogg",
-      "http://10.10.12.140:5555",
+      "http://10.0.0.5:5555",
       true,
     );
-    expect(ok.origin).toBe("http://10.10.12.140:5555");
+    expect(ok.origin).toBe("http://10.0.0.5:5555");
 
     expect(() =>
       assertSameOriginDownload(
         "http://evil.example/steal.ogg",
-        "http://10.10.12.140:5555",
+        "http://10.0.0.5:5555",
         true,
       ),
     ).toThrow(/跨源/);
@@ -61,8 +62,8 @@ describe("network-policy", () => {
   it("拒绝含 userinfo 的 audio_url", () => {
     expect(() =>
       assertSameOriginDownload(
-        "http://user:pass@10.10.12.140:5555/api/v1/results/a.ogg",
-        "http://10.10.12.140:5555",
+        "http://user:pass@10.0.0.5:5555/api/v1/results/a.ogg",
+        "http://10.0.0.5:5555",
         true,
       ),
     ).toThrow(/userinfo/);
@@ -72,7 +73,7 @@ describe("network-policy", () => {
     expect(() =>
       assertSameOriginDownload(
         "/api/v1/results/a.ogg",
-        "http://10.10.12.140:5555",
+        "http://10.0.0.5:5555",
         false,
       ),
     ).toThrow(/私网/);

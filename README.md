@@ -2,6 +2,10 @@
 
 @liberalchang 在 [ClawHub](https://clawhub.ai/liberalchang) 上发布的 OpenClaw skill 与插件本地维护仓。
 
+**Liber Speech 后端仓库**：https://github.com/liberalchang/Liber_SpeechAPI  
+**本仓（维护镜像）**：https://github.com/liberalchang/liber_openclaw （子模块路径 `Liber_SpeechAPI/`）  
+语音插件 / Skill 默认连接地址：`http://127.0.0.1:5555`
+
 ## 目录
 
 | 路径 | 说明 |

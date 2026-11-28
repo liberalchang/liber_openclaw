@@ -31,7 +31,7 @@ describe("speech-client", () => {
 
     const client = new LiberSpeechClient(
       parseLiberSpeechConfig({
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiKey: "secret-key-value",
         apiVersion: "auto",
         allowPrivateNetwork: true,
@@ -44,7 +44,7 @@ describe("speech-client", () => {
     const fetchV1 = vi.fn(async () => jsonResponse({ detail: "no" }, 404)) as unknown as typeof fetch;
     const client2 = new LiberSpeechClient(
       parseLiberSpeechConfig({
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiVersion: "auto",
         allowPrivateNetwork: true,
       }),
@@ -63,7 +63,7 @@ describe("speech-client", () => {
 
     const client = new LiberSpeechClient(
       parseLiberSpeechConfig({
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiVersion: "v1",
         allowPrivateNetwork: true,
       }),
@@ -98,7 +98,7 @@ describe("speech-client", () => {
 
     const client = new LiberSpeechClient(
       parseLiberSpeechConfig({
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiVersion: "v2",
         allowPrivateNetwork: true,
       }),
@@ -131,7 +131,7 @@ describe("speech-client", () => {
 
     const client = new LiberSpeechClient(
       parseLiberSpeechConfig({
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiKey: "k",
         apiVersion: "v2",
         allowPrivateNetwork: true,
@@ -154,7 +154,7 @@ describe("speech-client", () => {
 
     const client = new LiberSpeechClient(
       parseLiberSpeechConfig({
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiKey: "super-secret-token-xyz",
         apiVersion: "v1",
         allowPrivateNetwork: true,
@@ -185,7 +185,7 @@ describe("speech-client", () => {
     }) as unknown as typeof fetch;
     const client = new LiberSpeechClient(
       parseLiberSpeechConfig({
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiKey: "k",
         apiVersion: "auto",
         allowPrivateNetwork: true,
@@ -207,7 +207,7 @@ describe("speech-client", () => {
     }) as unknown as typeof fetch;
     const client = new LiberSpeechClient(
       parseLiberSpeechConfig({
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiKey: "k",
         apiVersion: "auto",
         allowPrivateNetwork: true,
@@ -234,7 +234,7 @@ describe("speech-client", () => {
 
     const client = new LiberSpeechClient(
       parseLiberSpeechConfig({
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiKey: "leak-me-please-12345",
         apiVersion: "v1",
         allowPrivateNetwork: true,
@@ -254,7 +254,7 @@ describe("speech-client", () => {
     ) as unknown as typeof fetch;
     const client = new LiberSpeechClient(
       parseLiberSpeechConfig({
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiKey: rawKey,
         apiVersion: "v1",
         allowPrivateNetwork: true,

@@ -2,7 +2,7 @@
 export declare const PLUGIN_ID = "liber-speech";
 export declare const PROVIDER_ID = "liber-speech";
 export declare const PROVIDER_LABEL = "Liber SpeechAPI";
-export declare const DEFAULT_BASE_URL = "http://10.10.12.140:5555";
+export declare const DEFAULT_BASE_URL = "http://127.0.0.1:5555";
 export declare const DEFAULT_TIMEOUT_MS = 30000;
 export declare const DEFAULT_ASR_TIMEOUT_MS = 120000;
 export declare const DEFAULT_TTS_TIMEOUT_MS = 180000;

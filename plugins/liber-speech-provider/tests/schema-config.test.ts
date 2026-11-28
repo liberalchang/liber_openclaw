@@ -12,7 +12,7 @@ describe("schema / resolveLiberSpeechConfig (M-4/M-5)", () => {
         entries: {
           "liber-speech": {
             config: {
-              baseUrl: "http://10.10.12.140:5555",
+              baseUrl: "http://127.0.0.1:5555",
               allowPrivateNetwork: true,
               ttsModel: "multilingual_v3",
               asrLanguage: "zh",
@@ -73,7 +73,7 @@ describe("schema / resolveLiberSpeechConfig (M-4/M-5)", () => {
 
   it("asrLanguage / realtimeAsrModel 识别 language 与 inputTranscriptionModel", () => {
     const parsed = parseLiberSpeechConfig({
-      baseUrl: "http://10.10.12.140:5555",
+      baseUrl: "http://127.0.0.1:5555",
       language: "en",
       inputTranscriptionModel: "large-v3-turbo",
     });
@@ -85,7 +85,7 @@ describe("schema / resolveLiberSpeechConfig (M-4/M-5)", () => {
     expect(
       isLiberSpeechConfigured({
         providerConfig: {
-          baseUrl: "http://10.10.12.140:5555",
+          baseUrl: "http://127.0.0.1:5555",
           allowPrivateNetwork: false,
         },
       }),
@@ -103,7 +103,7 @@ describe("schema / resolveLiberSpeechConfig (M-4/M-5)", () => {
     expect(
       isLiberSpeechConfigured({
         providerConfig: {
-          baseUrl: "http://10.10.12.140:5555",
+          baseUrl: "http://127.0.0.1:5555",
           allowPrivateNetwork: true,
         },
       }),

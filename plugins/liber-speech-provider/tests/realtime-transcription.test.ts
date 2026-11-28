@@ -35,7 +35,7 @@ describe("realtime-transcription", () => {
     const events: string[] = [];
     const session = new LiberRealtimeTranscriptionSession({
       providerConfig: {
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         apiVersion: "v1",
         allowPrivateNetwork: true,
         realtimeApiMode: "v1-single-rtt",
@@ -65,7 +65,7 @@ describe("realtime-transcription", () => {
     const events: string[] = [];
     const session = new LiberRealtimeTranscriptionSession({
       providerConfig: {
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         allowPrivateNetwork: true,
       },
       onTranscript: () => events.push("transcript"),
@@ -90,7 +90,7 @@ describe("realtime-transcription", () => {
 
     const session = new LiberRealtimeTranscriptionSession({
       providerConfig: {
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         allowPrivateNetwork: true,
         maxDictationSeconds: 5,
         realtimeApiMode: "v1-single-rtt",
@@ -120,7 +120,7 @@ describe("realtime-transcription", () => {
     const events: string[] = [];
     const session = new LiberRealtimeTranscriptionSession({
       providerConfig: {
-        baseUrl: "http://10.10.12.140:5555",
+        baseUrl: "http://127.0.0.1:5555",
         allowPrivateNetwork: true,
         apiVersion: "v1",
         realtimeApiMode: "v1-single-rtt",
