@@ -1,0 +1,111 @@
+{
+  "id": "liber-speech",
+  "name": "Liber Speech Provider",
+  "categories": ["media", "voice"],
+  "activation": {
+    "onStartup": false
+  },
+  "enabledByDefault": false,
+  "providers": ["liber-speech"],
+  "contracts": {
+    "speechProviders": ["liber-speech"],
+    "mediaUnderstandingProviders": ["liber-speech"],
+    "realtimeTranscriptionProviders": ["liber-speech"]
+  },
+  "configGroups": [
+    {
+      "id": "liber-speech-connection",
+      "title": "Connection",
+      "order": 10,
+      "properties": [
+        "baseUrl",
+        "apiKey",
+        "apiVersion",
+        "allowPrivateNetwork",
+        "timeoutMs",
+        "asrTimeoutMs",
+        "ttsTimeoutMs"
+      ]
+    },
+    {
+      "id": "liber-speech-asr",
+      "title": "Speech-to-Text (ASR)",
+      "order": 20,
+      "properties": [
+        "asrModel",
+        "asrLanguage",
+        "realtimeAsrModel",
+        "realtimeApiMode",
+        "maxDictationSeconds"
+      ]
+    },
+    {
+      "id": "liber-speech-tts",
+      "title": "Text-to-Speech (TTS)",
+      "order": 30,
+      "properties": [
+        "ttsModel",
+        "ttsLanguage",
+        "defaultTtsFormat",
+        "voiceNoteFormat",
+        "promptFilePath",
+        "ttsSpeed",
+        "ttsExaggeration",
+        "ttsCfgWeight",
+        "normalizeLoudness",
+        "targetLufs"
+      ]
+    }
+  ],
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "baseUrl": { "type": "string", "default": "http://10.10.12.140:5555" },
+      "apiKey": { "type": "string" },
+      "apiVersion": { "type": "string", "enum": ["auto", "v1", "v2"], "default": "auto" },
+      "allowPrivateNetwork": { "type": "boolean", "default": true },
+      "timeoutMs": { "type": "integer", "minimum": 1000, "default": 30000 },
+      "asrTimeoutMs": { "type": "integer", "minimum": 3000, "default": 120000 },
+      "ttsTimeoutMs": { "type": "integer", "minimum": 3000, "default": 180000 },
+      "asrModel": { "type": "string", "default": "default" },
+      "asrLanguage": { "type": "string", "default": "zh" },
+      "realtimeAsrModel": { "type": "string", "default": "default" },
+      "realtimeApiMode": {
+        "type": "string",
+        "enum": ["v1-single-rtt", "v2"],
+        "default": "v1-single-rtt"
+      },
+      "maxDictationSeconds": {
+        "type": "integer",
+        "minimum": 5,
+        "maximum": 600,
+        "default": 180
+      },
+      "ttsModel": { "type": "string", "default": "multilingual_v3" },
+      "ttsLanguage": { "type": "string", "default": "zh" },
+      "defaultTtsFormat": {
+        "type": "string",
+        "enum": ["wav", "ogg_opus"],
+        "default": "ogg_opus"
+      },
+      "voiceNoteFormat": {
+        "type": "string",
+        "enum": ["ogg_opus"],
+        "default": "ogg_opus"
+      },
+      "promptFilePath": { "type": "string" },
+      "ttsSpeed": { "type": "number", "minimum": 0.5, "maximum": 2.0 },
+      "ttsExaggeration": { "type": "number", "minimum": 0.0, "maximum": 2.0 },
+      "ttsCfgWeight": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+      "normalizeLoudness": { "type": "boolean", "default": false },
+      "targetLufs": {
+        "type": "number",
+        "minimum": -40,
+        "maximum": -5,
+        "default": -16
+      }
+    },
+    "required": ["baseUrl"]
+  }
+}
