@@ -1,6 +1,6 @@
 ## Description:
 
-Liber SpeechAPI helps agents handle Telegram voice-message workflows, direct text-to-speech generation, and direct speech-to-text transcription through configured ASR and TTS service endpoints.
+Liber SpeechAPI is an advanced / ops / batch toolkit for Liber Speech backends: health/models/help discovery, batch ASR with SRT/VTT, fine-grained TTS (11 Chatterbox packs), and VC voice conversion (Chatterbox VC / Seed-VC). Daily chat dictation and spoken replies belong to the OpenClaw `liber-speech` provider plugin; this skill does not replace that path.
 
 This skill is ready for commercial/non-commercial use.
 
@@ -14,7 +14,7 @@ MIT-0
 
 ## Use Case:
 
-Developers and operators use this skill to connect agents to Liber SpeechAPI for voice-message handling, ASR transcription, and TTS generation, including Telegram-compatible OGG/Opus replies and optional voice cloning.
+Developers and operators use this skill for server diagnostics, batch subtitle export, advanced ASR/TTS tuning, and explicit VC voice conversion against Liber SpeechAPI (`/api/v2` preferred, `/api/v1` fallback). Telegram-compatible OGG/Opus replies remain available for non-plugin fallback scripts.
 
 ### Deployment Geography for Use:
 
@@ -28,11 +28,11 @@ Mitigation: Install only when the backend is trusted and prefer HTTPS for servic
 
 Risk: Credential handling depends on environment variables and .env files readable by the skill.
 
-Mitigation: Avoid using the bundled .env as production configuration and store only Liber-specific keys where this skill can read them.
+Mitigation: Avoid using the bundled .env as production configuration; keep only placeholders in the repo and store Liber-specific keys outside version control.
 
-Risk: Audio download behavior may need origin review before use with real credentials.
+Risk: Absolute audio download URLs could leak Authorization to a non-origin host.
 
-Mitigation: Review or patch the audio download origin check before deploying against sensitive services.
+Mitigation: Client now rejects cross-origin absolute `audio_url` downloads so Authorization is never sent off-origin.
 
 ## Reference(s):
 
@@ -41,9 +41,11 @@ Mitigation: Review or patch the audio download origin check before deploying aga
 - [Liber SpeechAPI Reference](references/api.md)
 - [Configuration](references/config.md)
 - [Parameters](references/parameters.md)
-- [Telegram/OpenClaw Workflow](references/workflow.md)
-- [insanely-fast-whisper](https://github.com/Vaibhavs10/insanely-fast-whisper)
+- [Workflows](references/workflow.md)
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper)
+- [Qwen3-ASR](https://github.com/QwenLM/Qwen3-ASR)
 - [chatterbox](https://github.com/resemble-ai/chatterbox)
+- [Seed-VC](https://github.com/Plachtaa/seed-vc)
 
 ## Skill Output:
 
@@ -53,11 +55,11 @@ Mitigation: Review or patch the audio download origin check before deploying aga
 
 **Output Parameters:** [1D]
 
-**Other Properties Related to Output:** [May shorten long replies for voice playback; direct ASR defaults to JSON and direct TTS defaults to WAV, while Telegram voice replies use OGG/Opus.]
+**Other Properties Related to Output:** [May shorten long replies for voice playback; direct ASR defaults to JSON and direct TTS defaults to WAV, while Telegram-compatible voice replies use OGG/Opus saved as `.ogg`.]
 
 ## Skill Version(s):
 
-1.1.0 (source: server release metadata)
+1.2.0
 
 ## Ethical Considerations:
 
