@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "skills": {
+    "@liberalchang/anthropic-pptx": {
+      "version": "1.0.0",
+      "installedAt": 1795886794976,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/barkpush": {
+      "version": "1.2.0",
+      "installedAt": 1795886801164,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/frontendslides": {
+      "version": "1.0.2",
+      "installedAt": 1795886806227,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/nanobananapro-openrouter": {
+      "version": "1.0.3",
+      "installedAt": 1795886811177,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/opencli-adapter-author": {
+      "version": "1.0.0",
+      "installedAt": 1795886817306,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/opencli-autofix": {
+      "version": "1.0.0",
+      "installedAt": 1795886822419,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/opencli-browser": {
+      "version": "1.0.0",
+      "installedAt": 1795886827769,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/opencli-smart-search": {
+      "version": "1.0.0",
+      "installedAt": 1795886833698,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/opencli-usage": {
+      "version": "1.0.0",
+      "installedAt": 1795886838250,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/ragflow-skill-python": {
+      "version": "1.0.0",
+      "installedAt": 1795886844569,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/ragflow-skill-python0418": {
+      "version": "1.0.0",
+      "installedAt": 1795886850305,
+      "ownerHandle": "liberalchang"
+    },
+    "@liberalchang/skill-python-env": {
+      "version": "1.0.0",
+      "installedAt": 1795886855506,
+      "ownerHandle": "liberalchang"
+    }
+  }
+}

@@ -1,0 +1,34 @@
+# liber_openclaw
+
+@liberalchang 在 [ClawHub](https://clawhub.ai/liberalchang) 上发布的 OpenClaw skill 与插件本地维护仓。
+
+## 目录
+
+| 路径 | 说明 |
+|------|------|
+| `skills/@liberalchang/` | 自有 skill（`clawhub install` 拉取，含 `.clawhub` 追踪） |
+| `plugins/comfy-provider-plus/` | ClawHub 发布包解压结果 |
+| `artifacts/` | 原始 ClawPack / npm-pack（`.tgz`） |
+| `.clawhub/lock.json` | skill 版本锁定 |
+
+> `comfy-provider-plus` 的 TypeScript 源码仍在 [LiberAstra](https://github.com/liberalchang/LiberAstra) 的 `plugins/comfy-provider-plus`；本仓插件目录以 ClawHub 发布产物为主。
+
+## 常用命令
+
+在仓库根目录：
+
+```powershell
+# 更新全部已追踪 skill
+clawhub --workdir . update --all
+
+# 安装 / 重装某个 skill
+clawhub --workdir . --dir skills install @liberalchang/<slug>
+
+# 下载最新插件包到 artifacts/
+clawhub package download comfy-provider-plus -o .\artifacts --force
+```
+
+## 发布
+
+- Skill：在对应 `skills/@liberalchang/<slug>` 目录改完后，用 `clawhub sync` / `clawhub skill publish`（以当前 CLI 为准）。
+- 插件：在 LiberAstra 源码侧改码打包，再 `clawhub package publish`。

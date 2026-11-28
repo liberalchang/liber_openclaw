@@ -1,0 +1,28 @@
+# 依赖与构建（不忽略 plugins/*/dist：ClawHub 发布包本身含 dist）
+node_modules/
+*.tsbuildinfo
+.coverage/
+coverage/
+
+# 环境与密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.json
+auth.json
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*~
+
+# 本地临时
+*.log
+.tmp/
+.temp/
+*.tgz.bak
