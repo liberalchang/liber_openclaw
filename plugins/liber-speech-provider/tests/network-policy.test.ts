@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import {
+  assertSameOriginDownload,
+  assertUrlAllowedByPrivateNetworkPolicy,
+  isPrivateOrLoopbackHostname,
+} from "../src/client/network-policy.js";
+import { isLiberSpeechError } from "../src/client/errors.js";
+
+describe("network-policy", () => {
+  it("识别私网与回环", () => {
+    expect(isPrivateOrLoopbackHostname("10.10.12.140")).toBe(true);
+    expect(isPrivateOrLoopbackHostname("192.168.1.1")).toBe(true);
+    expect(isPrivateOrLoopbackHostname("127.0.0.1")).toBe(true);
+    expect(isPrivateOrLoopbackHostname("localhost")).toBe(true);
+    expect(isPrivateOrLoopbackHostname("example.com")).toBe(false);
+    expect(isPrivateOrLoopbackHostname("8.8.8.8")).toBe(false);
+  });
+
+  it("allowPrivateNetwork=true 放行 10.10.12.140", () => {
+    expect(() =>
+      assertUrlAllowedByPrivateNetworkPolicy(
+        "http://10.10.12.140:5555/api/v1/health",
+        true,
+      ),
+    ).not.toThrow();
+  });
+
+  it("allowPrivateNetwork=false 拦截私网", () => {
+    try {
+      assertUrlAllowedByPrivateNetworkPolicy("http://10.10.12.140:5555/", false);
+      expect.fail("should throw");
+    } catch (err) {
+      expect(isLiberSpeechError(err)).toBe(true);
+      expect((err as { code: string }).code).toBe("VALIDATION_FAILED");
+    }
+  });
+
+  it("拒绝非 http/https", () => {
+    expect(() =>
+      assertUrlAllowedByPrivateNetworkPolicy("file:///tmp/x", true),
+    ).toThrow(/http\/https/);
+  });
+
+  it("同源下载放行，跨源拒绝", () => {
+    const ok = assertSameOriginDownload(
+      "/api/v1/results/a.ogg",
+      "http://10.10.12.140:5555",
+      true,
+    );
+    expect(ok.origin).toBe("http://10.10.12.140:5555");
+
+    expect(() =>
+      assertSameOriginDownload(
+        "http://evil.example/steal.ogg",
+        "http://10.10.12.140:5555",
+        true,
+      ),
+    ).toThrow(/跨源/);
+  });
+
+  it("拒绝含 userinfo 的 audio_url", () => {
+    expect(() =>
+      assertSameOriginDownload(
+        "http://user:pass@10.10.12.140:5555/api/v1/results/a.ogg",
+        "http://10.10.12.140:5555",
+        true,
+      ),
+    ).toThrow(/userinfo/);
+  });
+
+  it("assertSameOriginDownload 遵循 allowPrivateNetwork=false", () => {
+    expect(() =>
+      assertSameOriginDownload(
+        "/api/v1/results/a.ogg",
+        "http://10.10.12.140:5555",
+        false,
+      ),
+    ).toThrow(/私网/);
+  });
+});
