@@ -1,3 +1,4 @@
+import { type HostLookup } from "./network-policy.js";
 import type { ComfyPrompt, InputImage } from "../types.js";
 export type ComfyClientOptions = {
     baseUrl: string;
@@ -14,6 +15,8 @@ export type ComfyClientOptions = {
     /** 单次 history 轮询短超时，默认 20s */
     pollRequestTimeoutMs?: number;
     fetchImpl?: typeof fetch;
+    /** 注入 DNS 解析（默认 node:dns lookup all），便于单测 SSRF 场景 */
+    lookupHost?: HostLookup;
     /** 可注入时钟，便于 600s 超时单测 */
     now?: () => number;
     sleep?: (ms: number) => Promise<void>;
@@ -33,6 +36,7 @@ export declare class ComfyClient {
     private readonly allowPrivateNetwork;
     private readonly pollRequestTimeoutMs;
     private readonly fetchImpl;
+    private readonly lookupHost?;
     private readonly now;
     private readonly sleep;
     private readonly signal?;

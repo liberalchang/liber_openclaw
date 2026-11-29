@@ -275,4 +275,70 @@ describe("speech-client", () => {
     }
     expect(redactSensitive(`rejected ${rawKey}`, [rawKey])).not.toContain(rawKey);
   });
+
+  it("allowPrivateNetwork=false 时域名解析到私网被拒绝且不发请求", async () => {
+    const fetchImpl = vi.fn(async () => jsonResponse({ ok: true }));
+    const client = new LiberSpeechClient(
+      parseLiberSpeechConfig({
+        baseUrl: "https://ssrf.example",
+        apiVersion: "v1",
+        allowPrivateNetwork: false,
+      }),
+      {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        lookupHost: async () => ["10.0.0.1"],
+      },
+    );
+    await expect(client.health()).rejects.toThrow(/解析到私网/);
+    expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("redirect 到解析为私网的域名被拒绝，不跟随下一跳", async () => {
+    const requested: string[] = [];
+    const fetchImpl = vi.fn(async (url: string) => {
+      requested.push(String(url));
+      return new Response(null, {
+        status: 302,
+        headers: { location: "https://internal.example/secret" },
+      });
+    });
+    const client = new LiberSpeechClient(
+      parseLiberSpeechConfig({
+        baseUrl: "https://api.example",
+        apiVersion: "v1",
+        allowPrivateNetwork: false,
+      }),
+      {
+        fetchImpl: fetchImpl as unknown as typeof fetch,
+        lookupHost: async (hostname: string) => {
+          if (hostname === "api.example") return ["8.8.8.8"];
+          if (hostname === "internal.example") return ["192.168.1.10"];
+          return ["8.8.8.8"];
+        },
+      },
+    );
+    await expect(client.health()).rejects.toThrow(/解析到私网/);
+    expect(requested).toEqual(["https://api.example/api/v1/health"]);
+  });
+
+  it("响应体边读边计，超限立即中止", async () => {
+    const oversized = Buffer.alloc(50 * 1024 * 1024 + 64, 1);
+    const fetchImpl = vi.fn(async () => {
+      return new Response(oversized, {
+        status: 200,
+        headers: { "content-type": "application/octet-stream" },
+      });
+    });
+    const client = new LiberSpeechClient(
+      parseLiberSpeechConfig({
+        baseUrl: "http://127.0.0.1:5555",
+        apiVersion: "v1",
+        allowPrivateNetwork: true,
+      }),
+      { fetchImpl: fetchImpl as unknown as typeof fetch },
+    );
+    await expect(
+      client.downloadAudio("/api/v1/results/huge.ogg", 5000),
+    ).rejects.toThrow(/超过上限/);
+  });
 });

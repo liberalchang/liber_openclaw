@@ -1,8 +1,10 @@
 import { createLiberError, classifyFetchFailure, isLiberSpeechError } from "./errors.js";
 import {
+  assertLiteralUrlAllowedByPrivateNetworkPolicy,
   assertSameOriginDownload,
   assertUrlAllowedByPrivateNetworkPolicy,
   MAX_FETCH_REDIRECTS,
+  type HostLookup,
 } from "./network-policy.js";
 import type {
   AsrResult,
@@ -69,6 +71,8 @@ export type SpeechClientDeps = {
   fetchImpl?: typeof fetch;
   now?: () => number;
   readFile?: (path: string) => Promise<{ buffer: Buffer; mtimeMs: number } | null>;
+  /** 注入 DNS 解析（默认 node:dns lookup all），便于单测 SSRF 场景 */
+  lookupHost?: HostLookup;
 };
 
 export class LiberSpeechClient {
@@ -76,6 +80,7 @@ export class LiberSpeechClient {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
   private readonly readFile: SpeechClientDeps["readFile"];
+  private readonly lookupHost?: HostLookup;
   private readonly promptCache = new Map<string, PromptCacheEntry>();
   private readonly baseOrigin: string;
 
@@ -84,7 +89,11 @@ export class LiberSpeechClient {
     this.fetchImpl = deps.fetchImpl ?? fetch;
     this.now = deps.now ?? Date.now;
     this.readFile = deps.readFile;
-    assertUrlAllowedByPrivateNetworkPolicy(config.baseUrl, config.allowPrivateNetwork);
+    this.lookupHost = deps.lookupHost;
+    assertLiteralUrlAllowedByPrivateNetworkPolicy(
+      config.baseUrl,
+      config.allowPrivateNetwork,
+    );
     this.baseOrigin = new URL(config.baseUrl).origin;
   }
 
@@ -109,7 +118,11 @@ export class LiberSpeechClient {
     const startOrigin = new URL(url).origin;
 
     while (true) {
-      assertUrlAllowedByPrivateNetworkPolicy(current, this.config.allowPrivateNetwork);
+      await assertUrlAllowedByPrivateNetworkPolicy(
+        current,
+        this.config.allowPrivateNetwork,
+        this.lookupHost,
+      );
       let res: Response;
       try {
         res = await this.fetchImpl(current, {
@@ -130,7 +143,11 @@ export class LiberSpeechClient {
 
       if (!REDIRECT_STATUSES.has(res.status)) {
         const finalUrl = typeof res.url === "string" && res.url ? res.url : current;
-        assertUrlAllowedByPrivateNetworkPolicy(finalUrl, this.config.allowPrivateNetwork);
+        await assertUrlAllowedByPrivateNetworkPolicy(
+          finalUrl,
+          this.config.allowPrivateNetwork,
+          this.lookupHost,
+        );
         return res;
       }
 
@@ -166,7 +183,11 @@ export class LiberSpeechClient {
       if (nextOrigin !== startOrigin) {
         headers = stripAuthorizationHeader(headers);
       }
-      assertUrlAllowedByPrivateNetworkPolicy(nextUrl, this.config.allowPrivateNetwork);
+      await assertUrlAllowedByPrivateNetworkPolicy(
+        nextUrl,
+        this.config.allowPrivateNetwork,
+        this.lookupHost,
+      );
       if (
         res.status === 303 ||
         ((res.status === 301 || res.status === 302) && method !== "GET" && method !== "HEAD")
@@ -191,16 +212,38 @@ export class LiberSpeechClient {
         );
       }
     }
-    const ab = await res.arrayBuffer();
-    if (ab.byteLength > MAX_RESPONSE_BYTES) {
+    if (!res.body || typeof res.body.getReader !== "function") {
       throw createLiberError(
         "API_ERROR",
-        `响应体 ${ab.byteLength} bytes 超过上限 ${MAX_RESPONSE_BYTES} bytes`,
+        "响应体不可流式读取，拒绝整包缓冲",
         undefined,
         this.secrets(),
       );
     }
-    return Buffer.from(ab);
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > MAX_RESPONSE_BYTES) {
+        try {
+          await reader.cancel();
+        } catch {
+          /* ignore */
+        }
+        throw createLiberError(
+          "API_ERROR",
+          `响应体超过上限 ${MAX_RESPONSE_BYTES} bytes`,
+          { size: total },
+          this.secrets(),
+        );
+      }
+      chunks.push(value);
+    }
+    return Buffer.concat(chunks.map((c) => Buffer.from(c)));
   }
 
   private async readJson(res: Response): Promise<unknown> {

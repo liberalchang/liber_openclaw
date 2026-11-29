@@ -1,5 +1,5 @@
 import { createLiberError, classifyFetchFailure, isLiberSpeechError } from "./errors.js";
-import { assertSameOriginDownload, assertUrlAllowedByPrivateNetworkPolicy, MAX_FETCH_REDIRECTS, } from "./network-policy.js";
+import { assertLiteralUrlAllowedByPrivateNetworkPolicy, assertSameOriginDownload, assertUrlAllowedByPrivateNetworkPolicy, MAX_FETCH_REDIRECTS, } from "./network-policy.js";
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const VERSION_CACHE_TTL_MS = 5 * 60_000;
 const VERSION_CACHE = new Map();
@@ -39,6 +39,7 @@ export class LiberSpeechClient {
     fetchImpl;
     now;
     readFile;
+    lookupHost;
     promptCache = new Map();
     baseOrigin;
     constructor(config, deps = {}) {
@@ -46,7 +47,8 @@ export class LiberSpeechClient {
         this.fetchImpl = deps.fetchImpl ?? fetch;
         this.now = deps.now ?? Date.now;
         this.readFile = deps.readFile;
-        assertUrlAllowedByPrivateNetworkPolicy(config.baseUrl, config.allowPrivateNetwork);
+        this.lookupHost = deps.lookupHost;
+        assertLiteralUrlAllowedByPrivateNetworkPolicy(config.baseUrl, config.allowPrivateNetwork);
         this.baseOrigin = new URL(config.baseUrl).origin;
     }
     authHeaders() {
@@ -67,7 +69,7 @@ export class LiberSpeechClient {
         const requireSameOrigin = init?.requireSameOrigin === true || headersHaveAuthorization(headers);
         const startOrigin = new URL(url).origin;
         while (true) {
-            assertUrlAllowedByPrivateNetworkPolicy(current, this.config.allowPrivateNetwork);
+            await assertUrlAllowedByPrivateNetworkPolicy(current, this.config.allowPrivateNetwork, this.lookupHost);
             let res;
             try {
                 res = await this.fetchImpl(current, {
@@ -84,7 +86,7 @@ export class LiberSpeechClient {
             }
             if (!REDIRECT_STATUSES.has(res.status)) {
                 const finalUrl = typeof res.url === "string" && res.url ? res.url : current;
-                assertUrlAllowedByPrivateNetworkPolicy(finalUrl, this.config.allowPrivateNetwork);
+                await assertUrlAllowedByPrivateNetworkPolicy(finalUrl, this.config.allowPrivateNetwork, this.lookupHost);
                 return res;
             }
             redirectCount += 1;
@@ -104,7 +106,7 @@ export class LiberSpeechClient {
             if (nextOrigin !== startOrigin) {
                 headers = stripAuthorizationHeader(headers);
             }
-            assertUrlAllowedByPrivateNetworkPolicy(nextUrl, this.config.allowPrivateNetwork);
+            await assertUrlAllowedByPrivateNetworkPolicy(nextUrl, this.config.allowPrivateNetwork, this.lookupHost);
             if (res.status === 303 ||
                 ((res.status === 301 || res.status === 302) && method !== "GET" && method !== "HEAD")) {
                 method = "GET";
@@ -121,11 +123,31 @@ export class LiberSpeechClient {
                 throw createLiberError("API_ERROR", `响应 Content-Length ${n} 超过上限 ${MAX_RESPONSE_BYTES} bytes`, undefined, this.secrets());
             }
         }
-        const ab = await res.arrayBuffer();
-        if (ab.byteLength > MAX_RESPONSE_BYTES) {
-            throw createLiberError("API_ERROR", `响应体 ${ab.byteLength} bytes 超过上限 ${MAX_RESPONSE_BYTES} bytes`, undefined, this.secrets());
+        if (!res.body || typeof res.body.getReader !== "function") {
+            throw createLiberError("API_ERROR", "响应体不可流式读取，拒绝整包缓冲", undefined, this.secrets());
         }
-        return Buffer.from(ab);
+        const reader = res.body.getReader();
+        const chunks = [];
+        let total = 0;
+        while (true) {
+            const { done, value } = await reader.read();
+            if (done)
+                break;
+            if (!value || value.byteLength === 0)
+                continue;
+            total += value.byteLength;
+            if (total > MAX_RESPONSE_BYTES) {
+                try {
+                    await reader.cancel();
+                }
+                catch {
+                    /* ignore */
+                }
+                throw createLiberError("API_ERROR", `响应体超过上限 ${MAX_RESPONSE_BYTES} bytes`, { size: total }, this.secrets());
+            }
+            chunks.push(value);
+        }
+        return Buffer.concat(chunks.map((c) => Buffer.from(c)));
     }
     async readJson(res) {
         const text = (await this.readBodyLimited(res)).toString("utf8");

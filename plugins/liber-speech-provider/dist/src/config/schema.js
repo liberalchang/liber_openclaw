@@ -1,5 +1,5 @@
 import { DEFAULT_ASR_LANGUAGE, DEFAULT_ASR_MODEL, DEFAULT_ASR_TIMEOUT_MS, DEFAULT_BASE_URL, DEFAULT_MAX_DICTATION_SECONDS, DEFAULT_REALTIME_API_MODE, DEFAULT_REALTIME_ASR_MODEL, DEFAULT_TIMEOUT_MS, DEFAULT_TTS_FORMAT, DEFAULT_TTS_LANGUAGE, DEFAULT_TTS_MODEL, DEFAULT_TTS_TIMEOUT_MS, DEFAULT_VOICE_NOTE_FORMAT, PLUGIN_ID, } from "./defaults.js";
-import { assertUrlAllowedByPrivateNetworkPolicy } from "../client/network-policy.js";
+import { assertLiteralUrlAllowedByPrivateNetworkPolicy } from "../client/network-policy.js";
 function isRecord(value) {
     return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -165,7 +165,7 @@ export function isLiberSpeechConfigured(opts) {
         const config = resolveLiberSpeechConfig(opts);
         if (!config.baseUrl)
             return false;
-        assertUrlAllowedByPrivateNetworkPolicy(config.baseUrl, config.allowPrivateNetwork);
+        assertLiteralUrlAllowedByPrivateNetworkPolicy(config.baseUrl, config.allowPrivateNetwork);
         return true;
     }
     catch {
