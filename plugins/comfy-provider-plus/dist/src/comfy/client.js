@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { createComfyError, classifyFetchFailure, formatExecutionError, isComfyPlusError, redactSensitive, } from "./errors.js";
-import { assertUrlAllowedByPrivateNetworkPolicy, MAX_FETCH_REDIRECTS, } from "./network-policy.js";
+import { assertLiteralUrlAllowedByPrivateNetworkPolicy, assertUrlAllowedByPrivateNetworkPolicy, MAX_FETCH_REDIRECTS, } from "./network-policy.js";
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const JPEG_SIG = Buffer.from([0xff, 0xd8, 0xff]);
 const GIF_SIG = Buffer.from("GIF");
@@ -37,6 +37,7 @@ export class ComfyClient {
     allowPrivateNetwork;
     pollRequestTimeoutMs;
     fetchImpl;
+    lookupHost;
     now;
     sleep;
     signal;
@@ -49,11 +50,12 @@ export class ComfyClient {
         this.allowPrivateNetwork = opts.allowPrivateNetwork ?? true;
         this.pollRequestTimeoutMs = opts.pollRequestTimeoutMs ?? 20_000;
         this.fetchImpl = opts.fetchImpl ?? fetch;
+        this.lookupHost = opts.lookupHost;
         this.now = opts.now ?? Date.now;
         this.sleep = opts.sleep ?? ((ms) => sleep(ms, opts.signal));
         this.signal = opts.signal;
-        // 构造时即校验 baseUrl，避免策略仅停留在配置字段
-        assertUrlAllowedByPrivateNetworkPolicy(this.baseUrl, this.allowPrivateNetwork);
+        // 构造时即校验字面 baseUrl，避免策略仅停留在配置字段
+        assertLiteralUrlAllowedByPrivateNetworkPolicy(this.baseUrl, this.allowPrivateNetwork);
     }
     combineSignal(timeoutMs) {
         const timeout = AbortSignal.timeout(timeoutMs);
@@ -104,7 +106,7 @@ export class ComfyClient {
         const headers = init?.headers;
         const signal = init?.signal;
         while (true) {
-            assertUrlAllowedByPrivateNetworkPolicy(current, this.allowPrivateNetwork);
+            await assertUrlAllowedByPrivateNetworkPolicy(current, this.allowPrivateNetwork, this.lookupHost);
             const res = await this.fetchImpl(current, {
                 ...init,
                 method,
@@ -116,7 +118,7 @@ export class ComfyClient {
             if (!REDIRECT_STATUSES.has(res.status)) {
                 // 最终响应 URL（部分实现填 res.url）再校验一次，防止实现层静默改写
                 const finalUrl = typeof res.url === "string" && res.url ? res.url : current;
-                assertUrlAllowedByPrivateNetworkPolicy(finalUrl, this.allowPrivateNetwork);
+                await assertUrlAllowedByPrivateNetworkPolicy(finalUrl, this.allowPrivateNetwork, this.lookupHost);
                 return res;
             }
             redirectCount += 1;
@@ -129,7 +131,7 @@ export class ComfyClient {
             }
             const nextUrl = new URL(location, current).toString();
             // 对下一跳主机强制执行同一私网策略（不得因自动跟随而绕过）
-            assertUrlAllowedByPrivateNetworkPolicy(nextUrl, this.allowPrivateNetwork);
+            await assertUrlAllowedByPrivateNetworkPolicy(nextUrl, this.allowPrivateNetwork, this.lookupHost);
             // 303 以及非 GET/HEAD 的 301/302：后续改为 GET 且丢弃 body（与常见客户端一致）
             if (res.status === 303 ||
                 ((res.status === 301 || res.status === 302) && method !== "GET" && method !== "HEAD")) {

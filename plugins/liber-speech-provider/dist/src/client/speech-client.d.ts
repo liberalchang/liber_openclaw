@@ -1,3 +1,4 @@
+import { type HostLookup } from "./network-policy.js";
 import type { AsrResult, LiberSpeechConfig, LiberTtsFormat, ModelsCatalog, TtsResult } from "../types.js";
 export type SpeechClientDeps = {
     fetchImpl?: typeof fetch;
@@ -6,12 +7,15 @@ export type SpeechClientDeps = {
         buffer: Buffer;
         mtimeMs: number;
     } | null>;
+    /** 注入 DNS 解析（默认 node:dns lookup all），便于单测 SSRF 场景 */
+    lookupHost?: HostLookup;
 };
 export declare class LiberSpeechClient {
     readonly config: LiberSpeechConfig;
     private readonly fetchImpl;
     private readonly now;
     private readonly readFile;
+    private readonly lookupHost?;
     private readonly promptCache;
     private readonly baseOrigin;
     constructor(config: LiberSpeechConfig, deps?: SpeechClientDeps);

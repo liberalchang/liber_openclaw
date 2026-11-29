@@ -47,7 +47,7 @@ export const EDIT_NODE_BINDINGS = {
 };
 export const DEFAULT_COMFY_PLUS_CONFIG = {
     mode: "local",
-    baseUrl: "http://127.0.0.1:8188",
+    baseUrl: "http://10.10.12.140:8188",
     timeoutMs: 600_000,
     pollIntervalMs: 1_500,
     maxUploadBytes: 25 * 1024 * 1024,

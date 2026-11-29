@@ -14,7 +14,7 @@ import {
   DEFAULT_VOICE_NOTE_FORMAT,
   PLUGIN_ID,
 } from "./defaults.js";
-import { assertUrlAllowedByPrivateNetworkPolicy } from "../client/network-policy.js";
+import { assertLiteralUrlAllowedByPrivateNetworkPolicy } from "../client/network-policy.js";
 import type {
   ApiVersionPref,
   LiberSpeechConfig,
@@ -244,7 +244,7 @@ export function isLiberSpeechConfigured(opts: {
   try {
     const config = resolveLiberSpeechConfig(opts);
     if (!config.baseUrl) return false;
-    assertUrlAllowedByPrivateNetworkPolicy(
+    assertLiteralUrlAllowedByPrivateNetworkPolicy(
       config.baseUrl,
       config.allowPrivateNetwork,
     );
