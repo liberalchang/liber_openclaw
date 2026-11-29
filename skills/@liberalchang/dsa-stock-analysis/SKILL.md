@@ -1,5 +1,4 @@
----
-name: daily-stock-analysis
+name: dsa-stock-analysis
 description: 调用 daily_stock_analysis API 进行股票智能分析。当用户询问「分析茅台」「analyze AAPL」「帮我看看 600519」等时使用。仅支持股票代码，不支持中文名称。
 metadata:
   {"openclaw": {"requires": {"env": ["DSA_BASE_URL"]}, "primaryEnv": "DSA_BASE_URL"}}
@@ -101,7 +100,7 @@ curl -X POST {DSA_BASE_URL}/api/v1/agent/chat \
 {
   "skills": {
     "entries": {
-      "daily-stock-analysis": {
+      "dsa-stock-analysis": {
         "enabled": true,
         "env": {
           "DSA_BASE_URL": "http://localhost:8000"
