@@ -9,13 +9,15 @@ import {
 const publicLookup = async () => ["8.8.8.8"];
 
 describe("network-policy", () => {
-  it("识别私网/回环主机名", () => {
+  it("识别私网/回环主机名（含 IPv4-mapped IPv6）", () => {
     expect(isPrivateOrLoopbackHostname("127.0.0.1")).toBe(true);
     expect(isPrivateOrLoopbackHostname("10.10.12.140")).toBe(true);
     expect(isPrivateOrLoopbackHostname("192.168.1.1")).toBe(true);
     expect(isPrivateOrLoopbackHostname("172.16.0.1")).toBe(true);
     expect(isPrivateOrLoopbackHostname("localhost")).toBe(true);
     expect(isPrivateOrLoopbackHostname("::1")).toBe(true);
+    expect(isPrivateOrLoopbackHostname("::ffff:127.0.0.1")).toBe(true);
+    expect(isPrivateOrLoopbackHostname("::ffff:7f00:1")).toBe(true);
     expect(isPrivateOrLoopbackHostname("example.com")).toBe(false);
     expect(isPrivateOrLoopbackHostname("8.8.8.8")).toBe(false);
   });
