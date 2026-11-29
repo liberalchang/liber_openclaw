@@ -3,8 +3,8 @@
 OpenClaw 语音提供商插件：一次注册三类能力，直连 Liber SpeechAPI（默认 `http://127.0.0.1:5555`）。
 
 **ClawHub 包**：[`liber-speech-provider`](https://clawhub.ai/liberalchang/liber-speech-provider)  
-**后端仓库**：https://github.com/liberalchang/Liber_SpeechAPI  
-**维护镜像仓**：https://github.com/liberalchang/liber_openclaw （子模块路径 `Liber_SpeechAPI/`）
+**后端与参考项目原仓库**：https://github.com/liberalchang/Liber_SpeechAPI （当前 `main` 为扁平生产树；分层参考树见历史提交 `1ce00db` / LiberAstra `参考项目/Liber_SpeechAPI`）  
+**维护镜像仓**：https://github.com/liberalchang/liber_openclaw （子模块路径 `Liber_SpeechAPI/`；后端分层优化方案见 [backend-layout-optimization.md](https://github.com/liberalchang/Liber_SpeechAPI/blob/main/docs/backend-layout-optimization.md)）
 
 | 能力 | 注册点 | 用途 |
 |---|---|---|
