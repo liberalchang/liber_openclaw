@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -189,6 +190,21 @@ def test_load_env_allows_empty_api_key(
     )
     assert env["api_key"] == ""
     assert env["origin"] == "http://open:5555"
+
+
+def test_load_dotenv_only_reads_liber_keys(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "AWS_SECRET_ACCESS_KEY=should-not-load\nLIBER_API_KEY=liber-only\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv("AWS_SECRET_ACCESS_KEY", raising=False)
+    monkeypatch.delenv("LIBER_API_KEY", raising=False)
+    client.load_dotenv(env_file)
+    assert os.environ.get("LIBER_API_KEY") == "liber-only"
+    assert os.environ.get("AWS_SECRET_ACCESS_KEY") is None
 
 
 def test_resolve_api_version_auto_v2_and_fallback(

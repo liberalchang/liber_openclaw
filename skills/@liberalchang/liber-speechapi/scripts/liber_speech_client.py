@@ -104,8 +104,12 @@ def split_api_base(base_url: str) -> tuple[str, str]:
     return raw, "auto"
 
 
+# 只读 Liber Speech 相关键，避免把 ~/.openclaw/.env 里其它密钥灌进进程环境
+ALLOWED_ENV_KEYS = {"LIBER_API_BASE_URL", "LIBER_API_KEY", "LIBER_API_VERSION"}
+
+
 def load_dotenv(dotenv_path: Path) -> None:
-    if not dotenv_path.exists():
+    if not dotenv_path.is_file():
         return
 
     for raw_line in dotenv_path.read_text(encoding="utf-8").splitlines():
@@ -113,7 +117,10 @@ def load_dotenv(dotenv_path: Path) -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        key = key.strip()
+        if key not in ALLOWED_ENV_KEYS:
+            continue
+        os.environ.setdefault(key, value.strip().strip('"').strip("'"))
 
 
 def _normalize_legacy_section(
