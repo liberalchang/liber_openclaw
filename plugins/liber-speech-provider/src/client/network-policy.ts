@@ -1,5 +1,5 @@
 import { lookup } from "node:dns/promises";
-import { isIP } from "node:net";
+import { BlockList, isIP } from "node:net";
 import { createLiberError } from "./errors.js";
 
 /** 跟随 redirect 的上限，防止无限跳转 */
@@ -13,36 +13,29 @@ async function defaultLookupHost(hostname: string): Promise<string[]> {
   return records.map((r) => r.address);
 }
 
-function isPrivateIpv4(ip: string): boolean {
-  const parts = ip.split(".").map((p) => Number(p));
-  if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) {
-    return true;
-  }
-  const [a, b] = parts as [number, number, number, number];
-  if (a === 10) return true;
-  if (a === 127) return true;
-  if (a === 0) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  return false;
-}
+/** 用 BlockList 结构判定，覆盖 ::ffff: 映射与压缩/十六进制写法 */
+const PRIVATE_BLOCK_LIST = (() => {
+  const list = new BlockList();
+  list.addSubnet("0.0.0.0", 8, "ipv4");
+  list.addSubnet("10.0.0.0", 8, "ipv4");
+  list.addSubnet("127.0.0.0", 8, "ipv4");
+  list.addSubnet("169.254.0.0", 16, "ipv4");
+  list.addSubnet("172.16.0.0", 12, "ipv4");
+  list.addSubnet("192.168.0.0", 16, "ipv4");
+  list.addSubnet("100.64.0.0", 10, "ipv4");
+  list.addSubnet("::", 128, "ipv6");
+  list.addSubnet("::1", 128, "ipv6");
+  list.addSubnet("fc00::", 7, "ipv6");
+  list.addSubnet("fe80::", 10, "ipv6");
+  return list;
+})();
 
-function isPrivateIpv6(v6: string): boolean {
-  if (v6 === "::1" || v6 === "::") return true;
-  if (/^fe[89ab][0-9a-f]{2}:/i.test(v6) || /^f[cd][0-9a-f]{2}:/i.test(v6)) return true;
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(v6);
-  if (mapped) return isPrivateIpv4(mapped[1]!);
-  return false;
-}
-
-/** 判断字面 IP（v4/v6）是否为私网 / 回环 / 链路本地 / 未指定地址 */
+/** 判断字面 IP（v4/v6，含 IPv4-mapped IPv6）是否为私网 / 回环 / 链路本地 */
 export function isPrivateOrLoopbackAddress(ip: string): boolean {
   const host = ip.trim().toLowerCase().replace(/^\[|\]$/g, "");
   const kind = isIP(host);
-  if (kind === 4) return isPrivateIpv4(host);
-  if (kind === 6) return isPrivateIpv6(host);
+  if (kind === 4) return PRIVATE_BLOCK_LIST.check(host, "ipv4");
+  if (kind === 6) return PRIVATE_BLOCK_LIST.check(host, "ipv6");
   return true;
 }
 
@@ -59,11 +52,11 @@ export function isPrivateOrLoopbackHostname(hostname: string): boolean {
 
   const v6 = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
   if (v6.includes(":")) {
-    return isPrivateIpv6(v6);
+    return isPrivateOrLoopbackAddress(v6);
   }
 
   if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
-    return isPrivateIpv4(host);
+    return isPrivateOrLoopbackAddress(host);
   }
   // 无点单标签主机名按私网侧信任边界处理
   if (!host.includes(".")) return true;

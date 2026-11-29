@@ -44,10 +44,14 @@ describe("network-policy", () => {
     ).toThrow(/http\/https/);
   });
 
-  it("识别解析后的私网 IP", () => {
+  it("识别解析后的私网 IP（含 IPv4-mapped IPv6）", () => {
     expect(isPrivateOrLoopbackAddress("127.0.0.1")).toBe(true);
     expect(isPrivateOrLoopbackAddress("::1")).toBe(true);
+    expect(isPrivateOrLoopbackAddress("::ffff:127.0.0.1")).toBe(true);
+    expect(isPrivateOrLoopbackAddress("::ffff:7f00:1")).toBe(true);
+    expect(isPrivateOrLoopbackAddress("::ffff:10.0.0.1")).toBe(true);
     expect(isPrivateOrLoopbackAddress("8.8.8.8")).toBe(false);
+    expect(isPrivateOrLoopbackAddress("::ffff:8.8.8.8")).toBe(false);
     expect(isPrivateOrLoopbackAddress("2001:4860:4860::8888")).toBe(false);
   });
 

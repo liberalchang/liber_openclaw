@@ -2,7 +2,7 @@
 export declare const MAX_FETCH_REDIRECTS = 3;
 /** 可注入的 DNS 解析，单测用；默认 dns.lookup(all) */
 export type HostLookup = (hostname: string) => Promise<string[]>;
-/** 判断字面 IP 是否为私网 / 回环 / 链路本地 */
+/** 判断字面 IP（v4/v6，含 IPv4-mapped IPv6）是否为私网 / 回环 / 链路本地 */
 export declare function isPrivateOrLoopbackAddress(ip: string): boolean;
 /**
  * 判断主机名是否为私网 / 回环 / 链路本地 / 未指定地址。
