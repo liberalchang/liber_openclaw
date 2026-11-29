@@ -46,11 +46,6 @@
       "installedAt": 1795886838250,
       "ownerHandle": "liberalchang"
     },
-    "@liberalchang/ragflow-skill-python": {
-      "version": "1.0.0",
-      "installedAt": 1795886844569,
-      "ownerHandle": "liberalchang"
-    },
     "@liberalchang/ragflow-skill-python0418": {
       "version": "1.0.0",
       "installedAt": 1795886850305,
@@ -76,19 +71,9 @@
       "installedAt": 1795893531220,
       "ownerHandle": "liberalchang"
     },
-    "@liberalchang/nanobanana-openrouter": {
-      "version": "1.1.1",
-      "installedAt": 1795893536407,
-      "ownerHandle": "liberalchang"
-    },
     "@liberalchang/dsa-stock-analysis": {
       "version": "1.0.0",
       "installedAt": 1795894474377,
-      "ownerHandle": "liberalchang"
-    },
-    "@liberalchang/daily-stock-analysis": {
-      "version": "1.0.0",
-      "installedAt": 1795894479008,
       "ownerHandle": "liberalchang"
     },
     "@liberalchang/jianhao-travel-planner": {
