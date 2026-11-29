@@ -11,6 +11,7 @@
 | 路径 | 说明 |
 |------|------|
 | `skills/@liberalchang/` | 自有 skill（`clawhub install` 拉取，含 `.clawhub` 追踪） |
+| `plugins/liber-speech-provider/` | OpenClaw Liber Speech 语音插件（听写 / 上传转写 / TTS）；后端见 `Liber_SpeechAPI/` |
 | `plugins/comfy-provider-plus/` | ClawHub 发布包解压结果 |
 | `artifacts/` | 原始 ClawPack / npm-pack（`.tgz`） |
 | `.clawhub/lock.json` | skill 版本锁定 |

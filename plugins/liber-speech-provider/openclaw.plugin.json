@@ -1,7 +1,7 @@
 {
   "id": "liber-speech",
   "name": "Liber Speech Provider",
-  "categories": ["media", "voice"],
+  "categories": ["voice"],
   "activation": {
     "onStartup": false
   },
