@@ -38,11 +38,14 @@ clawhub package download comfy-provider-plus -o .\artifacts --force
 - Skill：在对应 `skills/@liberalchang/<slug>` 目录改完后，用 `clawhub sync` / `clawhub skill publish`（以当前 CLI 为准）。
 - 插件：在 LiberAstra 源码侧改码打包，再 `clawhub package publish`。
 
-## 子仓库
+## 子仓库与参考项目
 
 | 路径 | 远程 |
 |------|------|
-| `Liber_SpeechAPI/` | https://github.com/liberalchang/Liber_SpeechAPI （LiberAstra `services/speech` 语音插件） |
+| `Liber_SpeechAPI/` | https://github.com/liberalchang/Liber_SpeechAPI （LiberAstra `services/speech` 语音服务生产树） |
+
+- **参考项目原仓库**：https://github.com/liberalchang/Liber_SpeechAPI （当前 `main` 已切换为扁平生产树；早期分层参考树见该仓历史提交 `1ce00db` 及本地 LiberAstra `参考项目/Liber_SpeechAPI` 的 `src/liber_speech/` 结构）。
+- **后端分层优化方案**：[Liber_SpeechAPI/docs/backend-layout-optimization.md](https://github.com/liberalchang/Liber_SpeechAPI/blob/main/docs/backend-layout-optimization.md)（含现状评估、`speech_service/` 与 VC 独立层级规划、上游引擎原仓表与 Phase 2 迁移步骤）。
 
 克隆本仓时带上子模块：
 
