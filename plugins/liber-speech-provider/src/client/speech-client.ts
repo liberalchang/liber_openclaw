@@ -4,8 +4,10 @@ import {
   assertSameOriginDownload,
   assertUrlAllowedByPrivateNetworkPolicy,
   MAX_FETCH_REDIRECTS,
+  resolveUrlForPrivateNetworkPolicy,
   type HostLookup,
 } from "./network-policy.js";
+import { fetchWithPinnedAddresses } from "./pinned-fetch.js";
 import type {
   AsrResult,
   LiberSpeechConfig,
@@ -78,6 +80,8 @@ export type SpeechClientDeps = {
 export class LiberSpeechClient {
   readonly config: LiberSpeechConfig;
   private readonly fetchImpl: typeof fetch;
+  /** 单测注入 fetch 时不强制 undici 钉死，避免绕过 mock */
+  private readonly hasCustomFetch: boolean;
   private readonly now: () => number;
   private readonly readFile: SpeechClientDeps["readFile"];
   private readonly lookupHost?: HostLookup;
@@ -86,6 +90,7 @@ export class LiberSpeechClient {
 
   constructor(config: LiberSpeechConfig, deps: SpeechClientDeps = {}) {
     this.config = config;
+    this.hasCustomFetch = Boolean(deps.fetchImpl);
     this.fetchImpl = deps.fetchImpl ?? fetch;
     this.now = deps.now ?? Date.now;
     this.readFile = deps.readFile;
@@ -118,21 +123,32 @@ export class LiberSpeechClient {
     const startOrigin = new URL(url).origin;
 
     while (true) {
-      await assertUrlAllowedByPrivateNetworkPolicy(
+      const target = await resolveUrlForPrivateNetworkPolicy(
         current,
         this.config.allowPrivateNetwork,
         this.lookupHost,
       );
       let res: Response;
       try {
-        res = await this.fetchImpl(current, {
+        const requestInit: RequestInit = {
           ...init,
           method,
           headers,
           body,
           signal,
           redirect: "manual",
-        });
+        };
+        if (target.pinnedAddresses && !this.hasCustomFetch) {
+          // allowPrivateNetwork=false：连接层钉死已校验 IP，避免 fetch 二次 DNS rebinding
+          res = await fetchWithPinnedAddresses(
+            current,
+            requestInit,
+            target.hostname,
+            target.pinnedAddresses,
+          );
+        } else {
+          res = await this.fetchImpl(current, requestInit);
+        }
       } catch (err) {
         throw classifyFetchFailure(
           err,

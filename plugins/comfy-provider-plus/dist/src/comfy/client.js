@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { createComfyError, classifyFetchFailure, formatExecutionError, isComfyPlusError, redactSensitive, } from "./errors.js";
-import { assertLiteralUrlAllowedByPrivateNetworkPolicy, assertUrlAllowedByPrivateNetworkPolicy, MAX_FETCH_REDIRECTS, } from "./network-policy.js";
+import { assertLiteralUrlAllowedByPrivateNetworkPolicy, assertUrlAllowedByPrivateNetworkPolicy, MAX_FETCH_REDIRECTS, resolveUrlForPrivateNetworkPolicy, } from "./network-policy.js";
+import { fetchWithPinnedAddresses } from "./pinned-fetch.js";
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const JPEG_SIG = Buffer.from([0xff, 0xd8, 0xff]);
 const GIF_SIG = Buffer.from("GIF");
@@ -37,6 +38,8 @@ export class ComfyClient {
     allowPrivateNetwork;
     pollRequestTimeoutMs;
     fetchImpl;
+    /** 单测注入 fetch 时不强制 undici 钉死，避免绕过 mock */
+    hasCustomFetch;
     lookupHost;
     now;
     sleep;
@@ -49,6 +52,7 @@ export class ComfyClient {
         this.maxResponseBytes = opts.maxResponseBytes ?? opts.maxUploadBytes;
         this.allowPrivateNetwork = opts.allowPrivateNetwork ?? true;
         this.pollRequestTimeoutMs = opts.pollRequestTimeoutMs ?? 20_000;
+        this.hasCustomFetch = Boolean(opts.fetchImpl);
         this.fetchImpl = opts.fetchImpl ?? fetch;
         this.lookupHost = opts.lookupHost;
         this.now = opts.now ?? Date.now;
@@ -106,15 +110,18 @@ export class ComfyClient {
         const headers = init?.headers;
         const signal = init?.signal;
         while (true) {
-            await assertUrlAllowedByPrivateNetworkPolicy(current, this.allowPrivateNetwork, this.lookupHost);
-            const res = await this.fetchImpl(current, {
+            const target = await resolveUrlForPrivateNetworkPolicy(current, this.allowPrivateNetwork, this.lookupHost);
+            const requestInit = {
                 ...init,
                 method,
                 headers,
                 body,
                 signal,
                 redirect: "manual",
-            });
+            };
+            const res = target.pinnedAddresses && !this.hasCustomFetch
+                ? await fetchWithPinnedAddresses(current, requestInit, target.hostname, target.pinnedAddresses)
+                : await this.fetchImpl(current, requestInit);
             if (!REDIRECT_STATUSES.has(res.status)) {
                 // 最终响应 URL（部分实现填 res.url）再校验一次，防止实现层静默改写
                 const finalUrl = typeof res.url === "string" && res.url ? res.url : current;

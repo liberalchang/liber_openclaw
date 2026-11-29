@@ -1,6 +1,6 @@
 {
   "name": "liber-speech-provider",
-  "version": "2026.11.30",
+  "version": "2026.12.1",
   "description": "OpenClaw Liber Speech provider: realtime dictation, media ASR, and TTS/voice notes.",
   "type": "module",
   "main": "./dist/index.js",
@@ -35,6 +35,9 @@
     "runtimeExtensions": [
       "./dist/index.js"
     ]
+  },
+  "dependencies": {
+    "undici": "^7.16.0"
   },
   "peerDependencies": {
     "openclaw": ">=2026.11.10"

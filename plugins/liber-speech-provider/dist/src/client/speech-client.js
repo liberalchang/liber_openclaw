@@ -1,5 +1,6 @@
 import { createLiberError, classifyFetchFailure, isLiberSpeechError } from "./errors.js";
-import { assertLiteralUrlAllowedByPrivateNetworkPolicy, assertSameOriginDownload, assertUrlAllowedByPrivateNetworkPolicy, MAX_FETCH_REDIRECTS, } from "./network-policy.js";
+import { assertLiteralUrlAllowedByPrivateNetworkPolicy, assertSameOriginDownload, assertUrlAllowedByPrivateNetworkPolicy, MAX_FETCH_REDIRECTS, resolveUrlForPrivateNetworkPolicy, } from "./network-policy.js";
+import { fetchWithPinnedAddresses } from "./pinned-fetch.js";
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 const VERSION_CACHE_TTL_MS = 5 * 60_000;
 const VERSION_CACHE = new Map();
@@ -37,6 +38,8 @@ function stripAuthorizationHeader(headers) {
 export class LiberSpeechClient {
     config;
     fetchImpl;
+    /** 单测注入 fetch 时不强制 undici 钉死，避免绕过 mock */
+    hasCustomFetch;
     now;
     readFile;
     lookupHost;
@@ -44,6 +47,7 @@ export class LiberSpeechClient {
     baseOrigin;
     constructor(config, deps = {}) {
         this.config = config;
+        this.hasCustomFetch = Boolean(deps.fetchImpl);
         this.fetchImpl = deps.fetchImpl ?? fetch;
         this.now = deps.now ?? Date.now;
         this.readFile = deps.readFile;
@@ -69,17 +73,24 @@ export class LiberSpeechClient {
         const requireSameOrigin = init?.requireSameOrigin === true || headersHaveAuthorization(headers);
         const startOrigin = new URL(url).origin;
         while (true) {
-            await assertUrlAllowedByPrivateNetworkPolicy(current, this.config.allowPrivateNetwork, this.lookupHost);
+            const target = await resolveUrlForPrivateNetworkPolicy(current, this.config.allowPrivateNetwork, this.lookupHost);
             let res;
             try {
-                res = await this.fetchImpl(current, {
+                const requestInit = {
                     ...init,
                     method,
                     headers,
                     body,
                     signal,
                     redirect: "manual",
-                });
+                };
+                if (target.pinnedAddresses && !this.hasCustomFetch) {
+                    // allowPrivateNetwork=false：连接层钉死已校验 IP，避免 fetch 二次 DNS rebinding
+                    res = await fetchWithPinnedAddresses(current, requestInit, target.hostname, target.pinnedAddresses);
+                }
+                else {
+                    res = await this.fetchImpl(current, requestInit);
+                }
             }
             catch (err) {
                 throw classifyFetchFailure(err, `HTTP ${method} ${current}`, this.secrets());
