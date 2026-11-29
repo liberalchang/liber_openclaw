@@ -10,8 +10,10 @@ import {
   assertLiteralUrlAllowedByPrivateNetworkPolicy,
   assertUrlAllowedByPrivateNetworkPolicy,
   MAX_FETCH_REDIRECTS,
+  resolveUrlForPrivateNetworkPolicy,
   type HostLookup,
 } from "./network-policy.js";
+import { fetchWithPinnedAddresses } from "./pinned-fetch.js";
 import type { ComfyPrompt, InputImage } from "../types.js";
 
 export type ComfyClientOptions = {
@@ -81,6 +83,8 @@ export class ComfyClient {
   private readonly allowPrivateNetwork: boolean;
   private readonly pollRequestTimeoutMs: number;
   private readonly fetchImpl: typeof fetch;
+  /** 单测注入 fetch 时不强制 undici 钉死，避免绕过 mock */
+  private readonly hasCustomFetch: boolean;
   private readonly lookupHost?: HostLookup;
   private readonly now: () => number;
   private readonly sleep: (ms: number) => Promise<void>;
@@ -94,6 +98,7 @@ export class ComfyClient {
     this.maxResponseBytes = opts.maxResponseBytes ?? opts.maxUploadBytes;
     this.allowPrivateNetwork = opts.allowPrivateNetwork ?? true;
     this.pollRequestTimeoutMs = opts.pollRequestTimeoutMs ?? 20_000;
+    this.hasCustomFetch = Boolean(opts.fetchImpl);
     this.fetchImpl = opts.fetchImpl ?? fetch;
     this.lookupHost = opts.lookupHost;
     this.now = opts.now ?? Date.now;
@@ -155,19 +160,28 @@ export class ComfyClient {
     const signal = init?.signal;
 
     while (true) {
-      await assertUrlAllowedByPrivateNetworkPolicy(
+      const target = await resolveUrlForPrivateNetworkPolicy(
         current,
         this.allowPrivateNetwork,
         this.lookupHost,
       );
-      const res = await this.fetchImpl(current, {
+      const requestInit: RequestInit = {
         ...init,
         method,
         headers,
         body,
         signal,
         redirect: "manual",
-      });
+      };
+      const res =
+        target.pinnedAddresses && !this.hasCustomFetch
+          ? await fetchWithPinnedAddresses(
+              current,
+              requestInit,
+              target.hostname,
+              target.pinnedAddresses,
+            )
+          : await this.fetchImpl(current, requestInit);
 
       if (!REDIRECT_STATUSES.has(res.status)) {
         // 最终响应 URL（部分实现填 res.url）再校验一次，防止实现层静默改写

@@ -13,6 +13,8 @@ export type SpeechClientDeps = {
 export declare class LiberSpeechClient {
     readonly config: LiberSpeechConfig;
     private readonly fetchImpl;
+    /** 单测注入 fetch 时不强制 undici 钉死，避免绕过 mock */
+    private readonly hasCustomFetch;
     private readonly now;
     private readonly readFile;
     private readonly lookupHost?;

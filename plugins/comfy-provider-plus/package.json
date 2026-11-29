@@ -1,6 +1,6 @@
 {
   "name": "comfy-provider-plus",
-  "version": "2026.11.30",
+  "version": "2026.12.1",
   "description": "OpenClaw ComfyUI provider plus: Qwen-Image 2.1 T2I and 1-16 reference edit.",
   "type": "module",
   "main": "./dist/index.js",
@@ -37,6 +37,9 @@
     "runtimeExtensions": [
       "./dist/index.js"
     ]
+  },
+  "dependencies": {
+    "undici": "^7.16.0"
   },
   "peerDependencies": {
     "openclaw": ">=2026.11.10"

@@ -98,19 +98,21 @@ export function assertLiteralUrlAllowedByPrivateNetworkPolicy(url, allowPrivateN
     }
 }
 /**
- * 按 allowPrivateNetwork 校验目标 URL：字面主机 + DNS 解析后的全部 IP。
- * redirect 每一跳都应调用本函数。
+ * 解析并校验目标 URL；allowPrivateNetwork=false 时返回可钉死的公网地址列表。
+ * redirect 每一跳都应调用，并将 pinnedAddresses 交给连接层，避免二次 DNS。
  */
-export async function assertUrlAllowedByPrivateNetworkPolicy(url, allowPrivateNetwork, lookupHost) {
+export async function resolveUrlForPrivateNetworkPolicy(url, allowPrivateNetwork, lookupHost) {
     const parsed = parseHttpUrl(url);
-    if (allowPrivateNetwork)
-        return;
     const host = parsed.hostname;
+    if (allowPrivateNetwork) {
+        return { hostname: host, pinnedAddresses: null };
+    }
     if (isPrivateOrLoopbackHostname(host)) {
         rejectPrivateHost(host);
     }
-    if (isIP(host))
-        return;
+    if (isIP(host)) {
+        return { hostname: host, pinnedAddresses: [host] };
+    }
     const resolve = lookupHost ?? defaultLookupHost;
     let addresses;
     try {
@@ -127,5 +129,13 @@ export async function assertUrlAllowedByPrivateNetworkPolicy(url, allowPrivateNe
             throw createComfyError("VALIDATION_FAILED", `域名解析到私网/回环地址被策略拒绝（allowPrivateNetwork=false）: ${host} → ${addr}`, { hostname: host, address: addr, allowPrivateNetwork: false });
         }
     }
+    return { hostname: host, pinnedAddresses: addresses };
+}
+/**
+ * 按 allowPrivateNetwork 校验目标 URL：字面主机 + DNS 解析后的全部 IP。
+ * redirect 每一跳都应调用本函数。
+ */
+export async function assertUrlAllowedByPrivateNetworkPolicy(url, allowPrivateNetwork, lookupHost) {
+    await resolveUrlForPrivateNetworkPolicy(url, allowPrivateNetwork, lookupHost);
 }
 //# sourceMappingURL=network-policy.js.map
