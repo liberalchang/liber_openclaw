@@ -1,6 +1,6 @@
 ## Description:
 
-Calls a configured daily_stock_analysis service to analyze stock tickers and summarize trends, trading guidance, and price levels.
+Calls a configured daily_stock_analysis service to analyze stock tickers or run a market review, and summarizes trends, trading guidance, and price levels. Chat requests disable outbound notification unless the user asks to push.
 
 This skill is ready for commercial/non-commercial use.
 
@@ -14,7 +14,7 @@ MIT-0
 
 ## Use Case:
 
-Investors and analysts use this skill to request stock analysis by ticker and read a concise summary of trends, suggested actions, and available trading levels from their configured DSA service.
+Investors and analysts use this skill to request stock analysis by ticker, or a market review, and read a concise summary from their configured DSA service.
 
 ### Deployment Geography for Use:
 
@@ -22,9 +22,9 @@ Global
 
 ## Known Risks and Mitigations:
 
-Risk: Stock-analysis requests and optional chat messages are sent to the configured DSA service.
+Risk: Stock-analysis requests, market-review requests, and optional chat messages are sent to the configured DSA service. Omitting notify or send_notification makes DSA push to its configured channels.
 
-Mitigation: Use only a trusted DSA service and avoid including sensitive personal or account information in prompts.
+Mitigation: Use only a trusted DSA service. This skill sends notify false for ticker analysis and send_notification false for market review unless the user explicitly asks to push. Avoid including sensitive personal or account information in prompts.
 
 Risk: Chinese company names may resolve ambiguously to stock tickers.
 
@@ -48,7 +48,7 @@ Mitigation: Independently review the analysis and current market information bef
 
 **Output Parameters:** [1D]
 
-**Other Properties Related to Output:** [May include trend predictions, operation advice, and buy, stop-loss, or take-profit levels when the service returns them.]
+**Other Properties Related to Output:** [May include trend predictions, operation advice, structured action labels, buy, stop-loss, or take-profit levels, or a market-review report when the service returns them.]
 
 ## Skill Version(s):
 
