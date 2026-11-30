@@ -22,9 +22,9 @@ Global
 
 ## Known Risks and Mitigations:
 
-Risk: The skill can guide installation from arbitrary URLs into active skill folders without integrity checks.
+Risk: Installing a third-party skill can change later agent behavior.
 
-Mitigation: Use trusted skill sources, independently verify downloaded archives and publishers, and review the target directory before confirming an install.
+Mitigation: This skill refuses URL and archive installs. ClawHub installs require a publisher, an exact version, a pre-install digest check, quarantine, and a second confirmation before the skill is placed in a load path. Updates are pinned and never use an unversioned or all-skills update.
 
 Risk: The skill can guide changes to OpenClaw skill directories and gateway state.
 
@@ -47,7 +47,7 @@ Mitigation: Review proposed updates, moves, configuration edits, backups, and ga
 
 ## Skill Version(s):
 
-3.1.3 (source: server release evidence)
+3.1.4 (local; republish to replace 3.1.3)
 
 ## Ethical Considerations:
 
