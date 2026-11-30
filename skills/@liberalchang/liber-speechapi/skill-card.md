@@ -28,7 +28,11 @@ Mitigation: Install only when the backend is trusted and prefer HTTPS for servic
 
 Risk: Credential handling depends on environment variables and .env files readable by the skill.
 
-Mitigation: Avoid using the bundled .env as production configuration; keep only placeholders in the repo and store Liber-specific keys outside version control.
+Mitigation: The client copies only `LIBER_API_BASE_URL`, `LIBER_API_KEY`, and `LIBER_API_VERSION` from `~/.openclaw/.env` or the skill directory `.env`. It does not read the current working directory `.env` and does not load unrelated keys. Legacy `hf_token` warnings redact the value. Avoid using the bundled .env as production configuration.
+
+Risk: Speech language could be mistaken for a Chinese-only lock.
+
+Mitigation: Shipped defaults omit `language`. Callers choose `zh`, `en`, `ja`, or another code with `--language` or config. Examples that pass `--language zh` are samples, not a fixed locale.
 
 Risk: Absolute audio download URLs could leak Authorization to a non-origin host.
 
@@ -60,7 +64,7 @@ Mitigation: Client now rejects cross-origin absolute `audio_url` downloads so Au
 
 ## Skill Version(s):
 
-1.2.0
+1.2.3
 
 ## Ethical Considerations:
 
