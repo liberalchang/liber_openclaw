@@ -1,6 +1,6 @@
 ## Description:
 
-Guides agents through writing a new OpenCLI adapter or extending an existing one, from site reconnaissance through field decoding, adapter implementation, and verification.
+Builds or improves an OpenCLI JavaScript adapter from observed site behavior, existing adapters, and browser or static API evidence. Ad-hoc browsing belongs in opencli-browser.
 
 This skill is ready for commercial/non-commercial use.
 
@@ -46,6 +46,10 @@ Mitigation: Use verification fixtures with patterns and not-empty checks, compar
 - [Adapter Template](references/adapter-template.md)
 - [Site Memory](references/site-memory.md)
 - [Success-Rate Pitfalls](references/success-rate-pitfalls.md)
+- [Deep Recon](references/deep-recon.md)
+- [Strategy Selection](references/strategy-selection.md)
+- [Typed Errors](references/typed-errors.md)
+- [jsdom Fixture Pattern](references/jsdom-fixture-pattern.md)
 
 ## Skill Output:
 

@@ -1,6 +1,6 @@
 ## Description:
 
-Automatically fixes broken OpenCLI adapters when commands fail by diagnosing the failure, patching the adapter, retrying the command, and preparing an upstream issue after a verified fix.
+Automatically fixes broken OpenCLI adapters when commands fail by collecting a trace artifact, patching the adapter named in that trace, retrying the command, and preparing an upstream issue after a verified fix.
 
 This skill is ready for commercial/non-commercial use.
 
@@ -24,7 +24,7 @@ Global
 
 Risk: The skill edits local OpenCLI adapter files on disk, which can introduce incorrect adapter behavior or unwanted code changes.
 
-Mitigation: Use it only when comfortable with agent file edits, constrain changes to RepairContext.adapter.sourcePath, and review the adapter diff before keeping it.
+Mitigation: Use it only when comfortable with agent file edits, constrain changes to the adapterSourcePath recorded in the trace summary.md front matter, and review the adapter diff before keeping it.
 
 Risk: The upstream issue workflow can expose unredacted diagnostic text or pass diagnostic content through unsafe shell argument handling.
 
@@ -47,7 +47,7 @@ Mitigation: Stop on AUTH_REQUIRED, BROWSER_CONNECT, CAPTCHA, and rate limiting; 
 
 **Output Parameters:** [1D]
 
-**Other Properties Related to Output:** [May edit only the adapter source file identified by RepairContext.adapter.sourcePath and uses a maximum of three repair rounds per failure.]
+**Other Properties Related to Output:** [May edit only the adapter source file identified by adapterSourcePath in the trace summary and uses a maximum of three repair rounds per failure.]
 
 ## Skill Version(s):
 

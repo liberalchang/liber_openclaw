@@ -1,6 +1,6 @@
 ## Description:
 
-Use at the start of an OpenCLI session to understand what `opencli` can do, how to discover adapters, which flags and output formats are universal, and which specialized skill to load next.
+Discovers and invokes OpenCLI capabilities for websites and Chrome. Finds commands, inspects schemas, interprets JSON results, and chooses browser or adapter tools.
 
 This skill is ready for commercial/non-commercial use.
 
@@ -14,7 +14,7 @@ MIT-0
 
 ## Use Case:
 
-Developers and agent users use this skill as an orientation guide for OpenCLI sessions, including command discovery, adapter strategy selection, browser bridge prerequisites, plugin management, and external CLI passthrough.
+Developers and agent users use this skill to discover OpenCLI commands with `opencli list`, read command help, run browser sessions, and manage adapters, plugins, auth, and the bridge daemon.
 
 ### Deployment Geography for Use:
 
@@ -26,9 +26,9 @@ Risk: Install, plugin, and external CLI workflows may execute software from sour
 
 Mitigation: Install only from trusted sources and review OpenCLI plugins or external CLIs before installing or updating them.
 
-Risk: COOKIE, HEADER, INTERCEPT, UI, and Electron workflows can operate through an already logged-in browser or app session.
+Risk: Browser sessions and auth refresh can act through an already logged-in Chrome profile.
 
-Mitigation: Use these workflows deliberately, confirm the target session context before running commands, and prefer PUBLIC or LOCAL strategies when authenticated browser access is not needed.
+Mitigation: Confirm the selected profile and session before running commands, and use `opencli doctor` when the bridge connection is unclear.
 
 ## Reference(s):
 

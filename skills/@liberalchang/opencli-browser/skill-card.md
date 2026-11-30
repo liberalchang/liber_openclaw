@@ -1,6 +1,6 @@
 ## Description:
 
-Helps an agent drive a real Chrome window via opencli to inspect pages, fill forms, click through logged-in flows, extract ad-hoc data, and handle selector-first targeting, compound fields, stale references, network capture, and structured CLI envelopes.
+Drives Chrome with OpenCLI to inspect pages, interact with logged-in sites, capture API evidence, and manage native tabs, groups, and windows. Page work stays in a named session. Reusable adapters belong in opencli-adapter-author.
 
 This skill is ready for commercial/non-commercial use.
 
@@ -14,7 +14,7 @@ MIT-0
 
 ## Use Case:
 
-Developers and agent operators use this skill to control a live Chrome browser through opencli for page inspection, form interaction, logged-in workflows, and ad-hoc data extraction. It is not intended for building reusable opencli adapters.
+Developers and agent operators use this skill to control Chrome through OpenCLI for page inspection, logged-in interaction, network evidence, and native tab, group, or window management. It is not intended for building reusable OpenCLI adapters.
 
 ### Deployment Geography for Use:
 

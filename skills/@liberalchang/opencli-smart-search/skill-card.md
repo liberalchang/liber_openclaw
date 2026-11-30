@@ -1,6 +1,6 @@
 ## Description:
 
-Routes search and research requests to suitable opencli sources, including AI, web, social, technical, shopping, travel, finance, jobs, and Chinese-language sources.
+Routes OpenCLI, CLI, or API search and research requests to suitable opencli sources, including AI, web, social, technical, shopping, travel, finance, jobs, and Chinese-language sources.
 
 This skill is ready for commercial/non-commercial use.
 
