@@ -23,6 +23,7 @@ Thumbs.db
 
 # 本地临时
 *.log
+tmp/
 .tmp/
 .temp/
 *.tgz.bak
