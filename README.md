@@ -13,7 +13,7 @@
 | `skills/@liberalchang/` | 自有 skill（`clawhub install` 拉取，含 `.clawhub` 追踪） |
 | `plugins/liber-speech-provider/` | OpenClaw Liber Speech 语音插件（听写 / 上传转写 / TTS）；后端见 `Liber_SpeechAPI/` |
 | `plugins/comfy-provider-plus/` | ClawHub 发布包解压结果 |
-| `plugins/openclaw-memory-sag/` | OpenClaw `openclaw-memory-sag` 插件（初始化脚手架，功能待设计） |
+| `plugins/openclaw-memory-sag/` | OpenClaw `openclaw-memory-sag` 插件（独立仓库 [liberalchang/openclaw-memory-sag](https://github.com/liberalchang/openclaw-memory-sag) 的 git submodule） |
 | `artifacts/` | 原始 ClawPack / npm-pack（`.tgz`） |
 | `.clawhub/lock.json` | skill 版本锁定 |
 
@@ -44,6 +44,7 @@ clawhub package download comfy-provider-plus -o .\artifacts --force
 | 路径 | 远程 |
 |------|------|
 | `Liber_SpeechAPI/` | https://github.com/liberalchang/Liber_SpeechAPI （LiberAstra `services/speech` 语音服务生产树） |
+| `plugins/openclaw-memory-sag/` | https://github.com/liberalchang/openclaw-memory-sag （OpenClaw 记忆插件源码主仓） |
 
 - **参考项目原仓库**：https://github.com/liberalchang/Liber_SpeechAPI （当前 `main` 已切换为扁平生产树；早期分层参考树见该仓历史提交 `1ce00db` 及本地 LiberAstra `参考项目/Liber_SpeechAPI` 的 `src/liber_speech/` 结构）。
 - **后端分层优化方案**：[Liber_SpeechAPI/docs/backend-layout-optimization.md](https://github.com/liberalchang/Liber_SpeechAPI/blob/main/docs/backend-layout-optimization.md)（含现状评估、`speech_service/` 与 VC 独立层级规划、上游引擎原仓表与 Phase 2 迁移步骤）。
