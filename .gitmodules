@@ -1,3 +1,6 @@
 [submodule "Liber_SpeechAPI"]
 	path = Liber_SpeechAPI
 	url = https://github.com/liberalchang/Liber_SpeechAPI.git
+[submodule "plugins/openclaw-memory-sag"]
+	path = plugins/openclaw-memory-sag
+	url = https://github.com/liberalchang/openclaw-memory-sag.git
