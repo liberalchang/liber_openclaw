@@ -8,3 +8,5 @@ export declare const PROVIDER_ID = "comfy-plus";
 export declare const PLUGIN_ID = "comfy-plus";
 export declare const DEFAULT_COMFY_PLUS_MODEL = "workflow";
 export declare const MAX_INPUT_IMAGES = 16;
+/** 与 provider 能力声明 generate/edit maxCount=1 保持一致 */
+export declare const MAX_OUTPUT_IMAGES = 1;
