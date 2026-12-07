@@ -1,5 +1,7 @@
 # Bark Push Skill 使用说明
 
+发送、更新和删除会连接配置的 Bark 服务。请使用可信的 HTTPS 端点，并将 `device_key` 作为凭据保管。启用 `enable_update` 时，本地历史可能包含密钥、消息内容、参数和服务响应。首次运行会创建状态目录，并在配置不存在时生成默认配置。
+
 ## 快速开始
 ### 基本推送
 ```bash
@@ -39,6 +41,9 @@ bark-push --user alice,bob --content "双人通知"
 ```
 
 ### 全员推送
+
+`--user all` 会向所有已配置用户推送。运行前核对接收范围和消息内容。
+
 ```bash
 bark-push --user all --title "系统通知" --content "今晚维护"
 ```
@@ -81,6 +86,9 @@ bark-push --update <push_id> --user alice --content "会议时间改为15分钟�
 ```
 
 ### 删除已推送消息
+
+此命令向 Bark 服务发出删除请求，远端删除可能无法撤销。运行前核对接收人和 `push_id`。
+
 ```bash
 bark-push --delete <push_id> --user alice --content "删除该条消息"
 ```
