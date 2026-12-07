@@ -52,6 +52,7 @@ export const DEFAULT_COMFY_PLUS_CONFIG = {
     pollIntervalMs: 1_500,
     maxUploadBytes: 25 * 1024 * 1024,
     allowPrivateNetwork: true,
+    redirectAllowlist: [],
     workflows: {
         t2i: "~/.openclaw/workspace/workflows/comfy-plus/qwen-image-t2i.json",
         edit: "~/.openclaw/workspace/workflows/comfy-plus/qwen-image-edit.json",

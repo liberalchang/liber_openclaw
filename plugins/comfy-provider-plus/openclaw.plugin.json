@@ -25,7 +25,7 @@
       "id": "comfy-plus-connection",
       "title": "Comfy Plus connection",
       "order": 10,
-      "properties": ["mode", "baseUrl", "timeoutMs", "pollIntervalMs", "maxUploadBytes", "allowPrivateNetwork"]
+      "properties": ["mode", "baseUrl", "timeoutMs", "pollIntervalMs", "maxUploadBytes", "allowPrivateNetwork", "redirectAllowlist"]
     },
     {
       "id": "comfy-plus-workflows",
@@ -44,6 +44,11 @@
       "pollIntervalMs": { "type": "integer", "minimum": 100 },
       "maxUploadBytes": { "type": "integer", "minimum": 1024 },
       "allowPrivateNetwork": { "type": "boolean" },
+      "redirectAllowlist": {
+        "type": "array",
+        "items": { "type": "string" },
+        "default": []
+      },
       "workflows": {
         "type": "object",
         "additionalProperties": false,

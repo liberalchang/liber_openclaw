@@ -130,6 +130,7 @@ async function generateComfyPlusImageInner(req) {
         maxUploadBytes: config.maxUploadBytes,
         maxResponseBytes: config.maxUploadBytes,
         allowPrivateNetwork: config.allowPrivateNetwork,
+        redirectAllowlist: config.redirectAllowlist,
         signal: req.signal,
     });
     client.preflightImages(inputImages);

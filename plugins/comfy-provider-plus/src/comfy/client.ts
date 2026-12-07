@@ -34,6 +34,11 @@ export type ComfyClientOptions = {
    */
   deadline?: number;
   /**
+   * 允许跨源重定向的精确 origin 白名单（如 `https://cdn.example`）。
+   * 为空时仅允许同源重定向；上传/提交请求始终禁止跨源。
+   */
+  redirectAllowlist?: string[];
+  /**
    * 是否允许访问私网/回环主机。
    * 策略对初始 URL 与每一次 redirect 后的 Location/最终 URL 均强制执行。
    */
@@ -147,6 +152,37 @@ function normalizeOutputDescriptor(
   };
 }
 
+function normalizeOrigin(value: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw createComfyError(
+      "VALIDATION_FAILED",
+      `非法重定向白名单 origin: ${value}`,
+    );
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw createComfyError(
+      "VALIDATION_FAILED",
+      `重定向白名单仅允许 http/https: ${value}`,
+    );
+  }
+  return parsed.origin;
+}
+
+/** 跨源重定向时剥离可能泄露给第三方主机的凭据头 */
+function stripSensitiveHeaders(
+  headers: RequestInit["headers"],
+): RequestInit["headers"] {
+  if (!headers) return headers;
+  const next = new Headers(headers);
+  next.delete("authorization");
+  next.delete("cookie");
+  next.delete("proxy-authorization");
+  return next;
+}
+
 export class ComfyClient {
   private readonly baseUrl: string;
   private readonly timeoutMs: number;
@@ -156,6 +192,7 @@ export class ComfyClient {
   private readonly maxOutputImages: number;
   private readonly maxTotalDownloadBytes: number;
   private readonly deadline: number;
+  private readonly redirectAllowlist: Set<string>;
   private readonly allowPrivateNetwork: boolean;
   private readonly pollRequestTimeoutMs: number;
   private readonly fetchImpl: typeof fetch;
@@ -182,6 +219,9 @@ export class ComfyClient {
     this.lookupHost = opts.lookupHost;
     this.now = opts.now ?? Date.now;
     this.deadline = opts.deadline ?? this.now() + this.timeoutMs;
+    this.redirectAllowlist = new Set(
+      (opts.redirectAllowlist ?? []).map((origin) => normalizeOrigin(origin)),
+    );
     this.sleep = opts.sleep ?? ((ms) => sleep(ms, opts.signal));
     this.signal = opts.signal;
     // 构造时即校验字面 baseUrl，避免策略仅停留在配置字段
@@ -210,6 +250,48 @@ export class ComfyClient {
   private phaseSignal(capMs: number): AbortSignal {
     this.assertDeadline();
     return this.combineSignal(Math.min(capMs, this.deadline - this.now()));
+  }
+
+  /**
+   * 校验重定向目标：拒绝 HTTPS→HTTP 降级；默认仅同源；
+   * 跨源仅允许精确白名单 origin；上传/提交等写请求始终禁止跨源。
+   * 返回目标是否为跨源。
+   */
+  private checkRedirectTarget(
+    currentUrl: string,
+    nextUrl: string,
+    initialOrigin: string,
+    blockCrossOrigin: boolean,
+  ): boolean {
+    let next: URL;
+    try {
+      next = new URL(nextUrl);
+    } catch {
+      throw createComfyError("VALIDATION_FAILED", `非法重定向目标: ${nextUrl}`);
+    }
+    if (new URL(currentUrl).protocol === "https:" && next.protocol === "http:") {
+      throw createComfyError(
+        "VALIDATION_FAILED",
+        `禁止 HTTPS→HTTP 降级重定向: ${next.origin}`,
+        { origin: next.origin },
+      );
+    }
+    if (next.origin === initialOrigin) return false;
+    if (blockCrossOrigin) {
+      throw createComfyError(
+        "VALIDATION_FAILED",
+        `写请求禁止跨源重定向: ${initialOrigin} → ${next.origin}`,
+        { origin: next.origin },
+      );
+    }
+    if (!this.redirectAllowlist.has(next.origin)) {
+      throw createComfyError(
+        "VALIDATION_FAILED",
+        `跨源重定向目标不在白名单: ${next.origin}`,
+        { origin: next.origin },
+      );
+    }
+    return true;
   }
 
   private throwIfAborted(promptId?: string): never {
@@ -242,16 +324,23 @@ export class ComfyClient {
   }
 
   /**
-   * 带私网策略的 fetch：redirect:manual，对每一跳 Location 与最终 URL 强制校验。
+   * 带网络策略的 fetch：redirect:manual，对每一跳 Location 与最终 URL 强制校验。
    * 默认 fetch 自动跟随 redirect 会绕过主机策略，故此处显式接管。
+   * 跨源重定向默认拒绝，仅精确白名单 origin 可放行；写请求始终禁止跨源。
    */
-  private async guardedFetch(url: string, init?: RequestInit): Promise<Response> {
+  private async guardedFetch(
+    url: string,
+    init?: RequestInit,
+    options?: { blockCrossOrigin?: boolean },
+  ): Promise<Response> {
+    const initialOrigin = new URL(url).origin;
+    const blockCrossOrigin = options?.blockCrossOrigin ?? false;
     let current = url;
     let redirectCount = 0;
     // 跨跳不复用 body；仅首跳带原始 method/body
     let method = (init?.method ?? "GET").toUpperCase();
     let body = init?.body;
-    const headers = init?.headers;
+    let headers = init?.headers;
     const signal = init?.signal;
 
     while (true) {
@@ -286,6 +375,7 @@ export class ComfyClient {
           this.allowPrivateNetwork,
           this.lookupHost,
         );
+        this.checkRedirectTarget(current, finalUrl, initialOrigin, blockCrossOrigin);
         return res;
       }
 
@@ -304,12 +394,19 @@ export class ComfyClient {
         );
       }
       const nextUrl = new URL(location, current).toString();
-      // 对下一跳主机强制执行同一私网策略（不得因自动跟随而绕过）
+      // 先执行原有私网策略，再执行同源/白名单约束
       await assertUrlAllowedByPrivateNetworkPolicy(
         nextUrl,
         this.allowPrivateNetwork,
         this.lookupHost,
       );
+      const crossOrigin = this.checkRedirectTarget(
+        current,
+        nextUrl,
+        initialOrigin,
+        blockCrossOrigin,
+      );
+      if (crossOrigin) headers = stripSensitiveHeaders(headers);
 
       // 303 以及非 GET/HEAD 的 301/302：后续改为 GET 且丢弃 body（与常见客户端一致）
       if (
@@ -438,11 +535,15 @@ export class ComfyClient {
         );
         form.set("type", "input");
         form.set("overwrite", "true");
-        const res = await this.guardedFetch(`${this.baseUrl}/upload/image`, {
-          method: "POST",
-          body: form,
-          signal: this.phaseSignal(120_000),
-        });
+        const res = await this.guardedFetch(
+          `${this.baseUrl}/upload/image`,
+          {
+            method: "POST",
+            body: form,
+            signal: this.phaseSignal(120_000),
+          },
+          { blockCrossOrigin: true },
+        );
         if (!res.ok) {
           const body = redactSensitive(await this.readTextLimited(res).catch(() => ""));
           throw createComfyError(
@@ -472,12 +573,16 @@ export class ComfyClient {
 
   async submitPrompt(prompt: ComfyPrompt): Promise<string> {
     try {
-      const res = await this.guardedFetch(`${this.baseUrl}/prompt`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prompt }),
-        signal: this.phaseSignal(60_000),
-      });
+      const res = await this.guardedFetch(
+        `${this.baseUrl}/prompt`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt }),
+          signal: this.phaseSignal(60_000),
+        },
+        { blockCrossOrigin: true },
+      );
       if (!res.ok) {
         const body = redactSensitive(await this.readTextLimited(res).catch(() => ""));
         throw createComfyError("EXECUTION_FAILED", `提交工作流失败: HTTP ${res.status} ${body}`);
@@ -576,6 +681,15 @@ export class ComfyClient {
       }
       const mimeType = res.headers.get("content-type") || "application/octet-stream";
       const buffer = await this.readBodyLimited(res, maxBytes);
+      try {
+        // 防御纵深：即使后端返回 200，也只接受受支持的图片魔数
+        detectImageExt(buffer, mimeType, fileName);
+      } catch {
+        throw createComfyError(
+          "EXECUTION_FAILED",
+          "下载输出不是受支持的图片（魔数校验失败）",
+        );
+      }
       return { buffer, mimeType, fileName };
     } catch (err) {
       if (isComfyPlusError(err)) throw err;
@@ -667,21 +781,29 @@ export class ComfyClient {
 
   private async tryCleanup(promptId: string): Promise<void> {
     try {
-      await this.guardedFetch(`${this.baseUrl}/queue`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ delete: [promptId] }),
-        signal: AbortSignal.timeout(5_000),
-      });
+      await this.guardedFetch(
+        `${this.baseUrl}/queue`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ delete: [promptId] }),
+          signal: AbortSignal.timeout(5_000),
+        },
+        { blockCrossOrigin: true },
+      );
     } catch {
       /* 尽力清理 */
     }
     // 仅当 promptId 仍在 queue_running 时 interrupt，避免误伤共享服务器其他任务
     try {
-      const qRes = await this.guardedFetch(`${this.baseUrl}/queue`, {
-        method: "GET",
-        signal: AbortSignal.timeout(5_000),
-      });
+      const qRes = await this.guardedFetch(
+        `${this.baseUrl}/queue`,
+        {
+          method: "GET",
+          signal: AbortSignal.timeout(5_000),
+        },
+        { blockCrossOrigin: true },
+      );
       if (!qRes.ok) return;
       const queue = await this.readJsonLimited<{
         queue_running?: Array<[unknown, string, ...unknown[]]>;
@@ -689,10 +811,14 @@ export class ComfyClient {
       const running = Array.isArray(queue.queue_running) ? queue.queue_running : [];
       const mine = running.some((item) => Array.isArray(item) && item[1] === promptId);
       if (!mine) return;
-      await this.guardedFetch(`${this.baseUrl}/interrupt`, {
-        method: "POST",
-        signal: AbortSignal.timeout(5_000),
-      });
+      await this.guardedFetch(
+        `${this.baseUrl}/interrupt`,
+        {
+          method: "POST",
+          signal: AbortSignal.timeout(5_000),
+        },
+        { blockCrossOrigin: true },
+      );
     } catch {
       /* 尽力清理 */
     }

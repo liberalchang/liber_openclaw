@@ -25,6 +25,14 @@ function readBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === "boolean" ? value : fallback;
 }
 
+function readStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter((v): v is string => typeof v === "string")
+    .map((v) => v.trim())
+    .filter(Boolean);
+}
+
 function readBinding(
   value: unknown,
   fallback: { nodeId: string; inputName: string },
@@ -170,6 +178,7 @@ export function parseComfyPlusConfig(raw: unknown): ComfyPlusConfig {
     pollIntervalMs: readPositiveInt(raw.pollIntervalMs, base.pollIntervalMs),
     maxUploadBytes: readPositiveInt(raw.maxUploadBytes, base.maxUploadBytes),
     allowPrivateNetwork: readBoolean(raw.allowPrivateNetwork, base.allowPrivateNetwork),
+    redirectAllowlist: readStringArray(raw.redirectAllowlist),
     workflows: {
       t2i: readString(workflows.t2i, base.workflows.t2i),
       edit: readString(workflows.edit, base.workflows.edit),

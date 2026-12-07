@@ -17,6 +17,11 @@ export type ComfyClientOptions = {
      */
     deadline?: number;
     /**
+     * 允许跨源重定向的精确 origin 白名单（如 `https://cdn.example`）。
+     * 为空时仅允许同源重定向；上传/提交请求始终禁止跨源。
+     */
+    redirectAllowlist?: string[];
+    /**
      * 是否允许访问私网/回环主机。
      * 策略对初始 URL 与每一次 redirect 后的 Location/最终 URL 均强制执行。
      */
@@ -57,6 +62,7 @@ export declare class ComfyClient {
     private readonly maxOutputImages;
     private readonly maxTotalDownloadBytes;
     private readonly deadline;
+    private readonly redirectAllowlist;
     private readonly allowPrivateNetwork;
     private readonly pollRequestTimeoutMs;
     private readonly fetchImpl;
@@ -71,13 +77,20 @@ export declare class ComfyClient {
     private assertDeadline;
     /** 单请求信号：同时受阶段上限与操作级 deadline 约束 */
     private phaseSignal;
+    /**
+     * 校验重定向目标：拒绝 HTTPS→HTTP 降级；默认仅同源；
+     * 跨源仅允许精确白名单 origin；上传/提交等写请求始终禁止跨源。
+     * 返回目标是否为跨源。
+     */
+    private checkRedirectTarget;
     private throwIfAborted;
     private assertNotAborted;
     private isHostAborted;
     private sleepOrAbort;
     /**
-     * 带私网策略的 fetch：redirect:manual，对每一跳 Location 与最终 URL 强制校验。
+     * 带网络策略的 fetch：redirect:manual，对每一跳 Location 与最终 URL 强制校验。
      * 默认 fetch 自动跟随 redirect 会绕过主机策略，故此处显式接管。
+     * 跨源重定向默认拒绝，仅精确白名单 origin 可放行；写请求始终禁止跨源。
      */
     private guardedFetch;
     /** 读取响应体并强制上限，防止过大响应耗尽 gateway 内存 */

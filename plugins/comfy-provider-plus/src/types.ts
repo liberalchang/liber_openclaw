@@ -95,6 +95,8 @@ export type ComfyPlusConfig = {
   pollIntervalMs: number;
   maxUploadBytes: number;
   allowPrivateNetwork: boolean;
+  /** 允许跨源重定向的精确 origin 白名单；为空时仅允许同源 */
+  redirectAllowlist: string[];
   workflows: {
     t2i: string;
     edit: string;

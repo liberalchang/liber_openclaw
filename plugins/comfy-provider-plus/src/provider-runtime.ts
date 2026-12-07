@@ -196,6 +196,7 @@ async function generateComfyPlusImageInner(req: GenerateImageRequestLike): Promi
     maxUploadBytes: config.maxUploadBytes,
     maxResponseBytes: config.maxUploadBytes,
     allowPrivateNetwork: config.allowPrivateNetwork,
+    redirectAllowlist: config.redirectAllowlist,
     signal: req.signal,
   });
 

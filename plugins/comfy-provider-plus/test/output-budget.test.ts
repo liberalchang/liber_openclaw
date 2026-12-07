@@ -18,6 +18,8 @@ function makeClient(overrides: Partial<ComfyClientOptions> = {}): ComfyClient {
   });
 }
 
+const PNG6 = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00, 0x00]);
+
 const twoOutputs = {
   outputs: {
     "9": {
@@ -81,7 +83,7 @@ describe("output-budget", () => {
   it("多个响应各自合法但累计超过字节预算时中止", async () => {
     const fetchImpl = vi.fn(
       async () =>
-        new Response(new Uint8Array([1, 2, 3, 4, 5, 6]), {
+        new Response(PNG6, {
           status: 200,
           headers: { "content-length": "6", "content-type": "image/png" },
         }),
@@ -106,7 +108,7 @@ describe("output-budget", () => {
     const fetchImpl = vi.fn(async () => {
       calls += 1;
       if (calls === 1) {
-        return new Response(new Uint8Array(6), { status: 200 });
+        return new Response(PNG6, { status: 200 });
       }
       return new Response(
         new ReadableStream<Uint8Array>({
@@ -186,5 +188,18 @@ describe("output-budget", () => {
       code: "EXECUTION_TIMEOUT",
     });
     expect(ac.signal.aborted).toBe(true);
+  });
+
+  it("下载内容不是受支持的图片时拒绝（防御纵深）", async () => {
+    const client = makeClient({
+      fetchImpl: (async () =>
+        new Response("not-an-image", { status: 200 })) as unknown as typeof fetch,
+    });
+    await expect(
+      client.downloadOutput({ filename: "fake.png", type: "output" }),
+    ).rejects.toMatchObject({
+      code: "EXECUTION_FAILED",
+      message: expect.stringMatching(/魔数/),
+    });
   });
 });
