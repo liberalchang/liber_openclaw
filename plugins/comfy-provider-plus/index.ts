@@ -2,6 +2,7 @@ import { definePluginEntry } from "./src/shims/plugin-entry.js";
 import {
   DEFAULT_COMFY_PLUS_MODEL,
   MAX_INPUT_IMAGES,
+  MAX_OUTPUT_IMAGES,
   PLUGIN_ID,
   PROVIDER_ID,
 } from "./src/config/defaults.js";
@@ -31,14 +32,14 @@ const comfyPlusPlugin = definePluginEntry({
       isConfiguredAsync: async ({ cfg }: { cfg?: unknown }) => isComfyPlusConfigured(cfg),
       capabilities: {
         generate: {
-          maxCount: 1,
+          maxCount: MAX_OUTPUT_IMAGES,
           supportsSize: true,
           supportsAspectRatio: false,
           supportsResolution: false,
         },
         edit: {
           enabled: true,
-          maxCount: 1,
+          maxCount: MAX_OUTPUT_IMAGES,
           maxInputImages: MAX_INPUT_IMAGES,
           supportsSize: false,
           supportsAspectRatio: false,

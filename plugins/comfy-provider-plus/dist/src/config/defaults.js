@@ -87,4 +87,6 @@ export const PROVIDER_ID = "comfy-plus";
 export const PLUGIN_ID = "comfy-plus";
 export const DEFAULT_COMFY_PLUS_MODEL = "workflow";
 export const MAX_INPUT_IMAGES = 16;
+/** 与 provider 能力声明 generate/edit maxCount=1 保持一致 */
+export const MAX_OUTPUT_IMAGES = 1;
 //# sourceMappingURL=defaults.js.map

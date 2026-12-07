@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { createComfyError, classifyFetchFailure, formatExecutionError, isComfyPlusError, redactSensitive, } from "./errors.js";
 import { assertLiteralUrlAllowedByPrivateNetworkPolicy, assertUrlAllowedByPrivateNetworkPolicy, MAX_FETCH_REDIRECTS, resolveUrlForPrivateNetworkPolicy, } from "./network-policy.js";
 import { fetchWithPinnedAddresses } from "./pinned-fetch.js";
+import { MAX_OUTPUT_IMAGES } from "../config/defaults.js";
 const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
 const JPEG_SIG = Buffer.from([0xff, 0xd8, 0xff]);
 const GIF_SIG = Buffer.from("GIF");
@@ -29,12 +30,45 @@ function safeBaseName(name) {
     const base = (name ?? "image").replace(/[^a-zA-Z0-9._-]+/g, "_").slice(0, 64);
     return base || "image";
 }
+function isRecord(value) {
+    return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+/** 校验后端返回的输出描述符，拒绝非对象、错误字段类型与空 filename */
+function normalizeOutputDescriptor(file, nodeId, index) {
+    if (!isRecord(file)) {
+        throw createComfyError("EXECUTION_FAILED", `输出描述符 #${index} 不是对象`, { index, nodeId });
+    }
+    const readOptionalString = (key) => {
+        const value = file[key];
+        if (value === undefined || value === null)
+            return undefined;
+        if (typeof value !== "string") {
+            throw createComfyError("EXECUTION_FAILED", `输出描述符 #${index} 的 ${key} 不是字符串`, { index, nodeId, field: key });
+        }
+        return value;
+    };
+    const filename = (readOptionalString("filename") ??
+        readOptionalString("name") ??
+        "").trim();
+    if (!filename) {
+        throw createComfyError("EXECUTION_FAILED", `输出描述符 #${index} 缺少 filename`, { index, nodeId });
+    }
+    return {
+        filename,
+        subfolder: readOptionalString("subfolder"),
+        type: readOptionalString("type"),
+        nodeId,
+    };
+}
 export class ComfyClient {
     baseUrl;
     timeoutMs;
     pollIntervalMs;
     maxUploadBytes;
     maxResponseBytes;
+    maxOutputImages;
+    maxTotalDownloadBytes;
+    deadline;
     allowPrivateNetwork;
     pollRequestTimeoutMs;
     fetchImpl;
@@ -50,12 +84,16 @@ export class ComfyClient {
         this.pollIntervalMs = opts.pollIntervalMs;
         this.maxUploadBytes = opts.maxUploadBytes;
         this.maxResponseBytes = opts.maxResponseBytes ?? opts.maxUploadBytes;
+        this.maxOutputImages = opts.maxOutputImages ?? MAX_OUTPUT_IMAGES;
+        this.maxTotalDownloadBytes =
+            opts.maxTotalDownloadBytes ?? this.maxResponseBytes;
         this.allowPrivateNetwork = opts.allowPrivateNetwork ?? true;
         this.pollRequestTimeoutMs = opts.pollRequestTimeoutMs ?? 20_000;
         this.hasCustomFetch = Boolean(opts.fetchImpl);
         this.fetchImpl = opts.fetchImpl ?? fetch;
         this.lookupHost = opts.lookupHost;
         this.now = opts.now ?? Date.now;
+        this.deadline = opts.deadline ?? this.now() + this.timeoutMs;
         this.sleep = opts.sleep ?? ((ms) => sleep(ms, opts.signal));
         this.signal = opts.signal;
         // 构造时即校验字面 baseUrl，避免策略仅停留在配置字段
@@ -69,6 +107,16 @@ export class ComfyClient {
             return AbortSignal.any([this.signal, timeout]);
         }
         return this.signal.aborted ? this.signal : timeout;
+    }
+    assertDeadline() {
+        if (this.now() < this.deadline)
+            return;
+        throw createComfyError("EXECUTION_TIMEOUT", `Comfy 操作未在 ${Math.ceil(this.timeoutMs / 1000)}s 内完成`, { timeoutMs: this.timeoutMs });
+    }
+    /** 单请求信号：同时受阶段上限与操作级 deadline 约束 */
+    phaseSignal(capMs) {
+        this.assertDeadline();
+        return this.combineSignal(Math.min(capMs, this.deadline - this.now()));
     }
     throwIfAborted(promptId) {
         throw createComfyError("EXECUTION_TIMEOUT", "请求已被取消（aborted）", {
@@ -149,18 +197,18 @@ export class ComfyClient {
         }
     }
     /** 读取响应体并强制上限，防止过大响应耗尽 gateway 内存 */
-    async readBodyLimited(res) {
+    async readBodyLimited(res, limit = this.maxResponseBytes) {
         const declared = res.headers.get("content-length");
         if (declared != null && declared !== "") {
             const n = Number(declared);
-            if (Number.isFinite(n) && n > this.maxResponseBytes) {
-                throw createComfyError("EXECUTION_FAILED", `响应 Content-Length ${n} 超过上限 ${this.maxResponseBytes} bytes`, { maxResponseBytes: this.maxResponseBytes, contentLength: n });
+            if (Number.isFinite(n) && n > limit) {
+                throw createComfyError("EXECUTION_FAILED", `响应 Content-Length ${n} 超过上限 ${limit} bytes`, { maxResponseBytes: limit, contentLength: n });
             }
         }
         if (!res.body || typeof res.body.getReader !== "function") {
             const ab = await res.arrayBuffer();
-            if (ab.byteLength > this.maxResponseBytes) {
-                throw createComfyError("EXECUTION_FAILED", `响应体 ${ab.byteLength} bytes 超过上限 ${this.maxResponseBytes} bytes`, { maxResponseBytes: this.maxResponseBytes, size: ab.byteLength });
+            if (ab.byteLength > limit) {
+                throw createComfyError("EXECUTION_FAILED", `响应体 ${ab.byteLength} bytes 超过上限 ${limit} bytes`, { maxResponseBytes: limit, size: ab.byteLength });
             }
             return Buffer.from(ab);
         }
@@ -174,14 +222,14 @@ export class ComfyClient {
             if (!value || value.byteLength === 0)
                 continue;
             total += value.byteLength;
-            if (total > this.maxResponseBytes) {
+            if (total > limit) {
                 try {
                     await reader.cancel();
                 }
                 catch {
                     /* ignore */
                 }
-                throw createComfyError("EXECUTION_FAILED", `响应体超过上限 ${this.maxResponseBytes} bytes`, { maxResponseBytes: this.maxResponseBytes, size: total });
+                throw createComfyError("EXECUTION_FAILED", `响应体超过上限 ${limit} bytes`, { maxResponseBytes: limit, size: total });
             }
             chunks.push(value);
         }
@@ -239,7 +287,7 @@ export class ComfyClient {
                 const res = await this.guardedFetch(`${this.baseUrl}/upload/image`, {
                     method: "POST",
                     body: form,
-                    signal: this.combineSignal(Math.min(this.timeoutMs, 120_000)),
+                    signal: this.phaseSignal(120_000),
                 });
                 if (!res.ok) {
                     const body = redactSensitive(await this.readTextLimited(res).catch(() => ""));
@@ -271,7 +319,7 @@ export class ComfyClient {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ prompt }),
-                signal: this.combineSignal(Math.min(this.timeoutMs, 60_000)),
+                signal: this.phaseSignal(60_000),
             });
             if (!res.ok) {
                 const body = redactSensitive(await this.readTextLimited(res).catch(() => ""));
@@ -290,7 +338,7 @@ export class ComfyClient {
         }
     }
     async waitForHistory(promptId) {
-        const deadline = this.now() + this.timeoutMs;
+        const deadline = this.deadline;
         while (this.now() < deadline) {
             this.assertNotAborted(promptId);
             const remaining = deadline - this.now();
@@ -342,7 +390,7 @@ export class ComfyClient {
         await this.tryCleanup(promptId);
         throw createComfyError("EXECUTION_TIMEOUT", `Comfy 工作流未在 ${Math.ceil(this.timeoutMs / 1000)}s 内完成`, { promptId, timeoutMs: this.timeoutMs });
     }
-    async downloadOutput(file) {
+    async downloadOutput(file, maxBytes = this.maxResponseBytes) {
         const fileName = file.filename || file.name;
         if (!fileName)
             throw createComfyError("EXECUTION_FAILED", "输出缺少 filename");
@@ -354,13 +402,13 @@ export class ComfyClient {
         try {
             const res = await this.guardedFetch(`${this.baseUrl}/view?${query}`, {
                 method: "GET",
-                signal: this.combineSignal(Math.min(this.timeoutMs, 120_000)),
+                signal: this.phaseSignal(120_000),
             });
             if (!res.ok) {
                 throw createComfyError("EXECUTION_FAILED", `下载输出失败: HTTP ${res.status}`);
             }
             const mimeType = res.headers.get("content-type") || "application/octet-stream";
-            const buffer = await this.readBodyLimited(res);
+            const buffer = await this.readBodyLimited(res, maxBytes);
             return { buffer, mimeType, fileName };
         }
         catch (err) {
@@ -369,19 +417,62 @@ export class ComfyClient {
             throw classifyFetchFailure(err, "下载输出");
         }
     }
+    /**
+     * 顺序下载全部输出，强制累计字节预算与操作级 deadline。
+     * 任一预算超限立即中止，并释放已累积的 buffer。
+     */
+    async downloadOutputs(files) {
+        if (files.length > this.maxOutputImages) {
+            throw createComfyError("EXECUTION_FAILED", `输出图片数量 ${files.length} 超过上限 ${this.maxOutputImages}，已拒绝下载`, { count: files.length, maxOutputImages: this.maxOutputImages });
+        }
+        const images = [];
+        let totalBytes = 0;
+        try {
+            for (const file of files) {
+                this.assertDeadline();
+                const remaining = this.maxTotalDownloadBytes - totalBytes;
+                if (remaining <= 0) {
+                    throw createComfyError("EXECUTION_FAILED", `输出下载累计超过预算 ${this.maxTotalDownloadBytes} bytes`, { maxTotalDownloadBytes: this.maxTotalDownloadBytes, size: totalBytes });
+                }
+                const image = await this.downloadOutput(file, Math.min(this.maxResponseBytes, remaining));
+                totalBytes += image.buffer.length;
+                images.push(image);
+            }
+            return images;
+        }
+        catch (err) {
+            images.length = 0;
+            throw err;
+        }
+    }
+    /**
+     * 从 history 提取输出描述符：校验字段类型、拒绝重复，
+     * 并在发起任何下载前强制输出数量上限。
+     */
     extractImages(historyEntry, outputNodeId, outputKey = "images") {
         const outputs = historyEntry.outputs;
-        if (!outputs)
+        if (!isRecord(outputs))
             return [];
         const nodeIds = outputNodeId ? [outputNodeId] : Object.keys(outputs);
         const files = [];
+        const seen = new Set();
         for (const nodeId of nodeIds) {
-            const bucket = outputs[nodeId]?.[outputKey];
+            const node = outputs[nodeId];
+            if (!isRecord(node))
+                continue;
+            const bucket = node[outputKey];
             if (!Array.isArray(bucket))
                 continue;
-            for (const file of bucket) {
-                if (file && typeof file === "object") {
-                    files.push({ ...file, nodeId });
+            for (let i = 0; i < bucket.length; i += 1) {
+                const descriptor = normalizeOutputDescriptor(bucket[i], nodeId, i + 1);
+                const key = `${descriptor.subfolder ?? ""}\u0000${descriptor.type ?? "output"}\u0000${descriptor.filename}`;
+                if (seen.has(key)) {
+                    throw createComfyError("EXECUTION_FAILED", `输出包含重复描述符：${descriptor.filename}`, { nodeId, filename: descriptor.filename });
+                }
+                seen.add(key);
+                files.push(descriptor);
+                if (files.length > this.maxOutputImages) {
+                    throw createComfyError("EXECUTION_FAILED", `输出图片数量超过上限 ${this.maxOutputImages}，已拒绝下载`, { count: files.length, maxOutputImages: this.maxOutputImages });
                 }
             }
         }

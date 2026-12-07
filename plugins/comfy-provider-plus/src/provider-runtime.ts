@@ -240,10 +240,8 @@ async function generateComfyPlusImageInner(req: GenerateImageRequestLike): Promi
     throw createComfyError("EXECUTION_FAILED", `工作流 ${promptId} 完成但无图片输出`);
   }
 
-  const images = [];
-  for (const file of files) {
-    images.push(await client.downloadOutput(file));
-  }
+  // 下载前已由 extractImages 校验数量/去重；downloadOutputs 再强制累计字节预算
+  const images = await client.downloadOutputs(files);
 
   return {
     images,
