@@ -1,14 +1,41 @@
 ---
 name: openclaw-skill-manager
-description: Use only when the user explicitly names openclaw-skill-manager and asks to add a skill space, list skills via `openclaw skills list`, move a skill between named spaces, or install/update one ClawHub skill by publisher and exact version. Never install from a URL or an unpinned name.
-author: Claude
-version: 3.1.4
+description: Use only when the user explicitly names openclaw-skill-manager and asks to add a custom OpenClaw skill space, list skills via `openclaw skills list`, move a skill between configured spaces, or install/update one ClawHub skill by publisher (@owner), slug, and exact version. Never install from URLs, archives, unpinned names, or `--all`.
+author: liberalchang
+version: 2026.12.9
 tags: [skill, management, clawhub, installation, custom-space]
+metadata:
+  openclaw:
+    requires:
+      bins:
+        - openclaw
+        - clawhub
+    configKeys:
+      - skills.load.extraDirs
+    quarantineDir: ~/.openclaw/skill-quarantine
+    backupDir: ~/.openclaw/skill-backups
+    restrictions:
+      - no-url-or-archive-install
+      - require-owner-slug-exact-version
+      - no-force-install
+      - no-update-all
+      - no-extraDirs-filesystem-fallback
+      - confirm-all-state-changes
 ---
 
-# Skill Manager
+# OpenClaw Skill Manager
 
-管理 OpenClaw 技能的多空间安装、查询、更新和自定义空间配置。
+管理 OpenClaw 技能的多空间配置、CLI 查询、精确版本安装/更新与跨空间移动。
+
+## Scope, Security Boundaries & Risks
+
+> **Operator Notice (EN/ZH):** This skill guides state-changing OpenClaw and ClawHub CLI operations (`skills.load.extraDirs` configuration updates, skill installs/updates/moves, external backups, and optional Gateway restarts). Installed skills, space configuration changes, and restarts persist across sessions and affect which skills OpenClaw loads.
+
+- **显式调用限定**：仅在用户明确点名 `openclaw-skill-manager` 时激活；不在普通聊天或模糊指令下执行任何变更。
+- **来源与版本强约束**：仅接受 ClawHub 上带 **publisher (`@owner`) + `slug` + 精确版本 (`<exact-version>`)** 的包，安装或更新前必须运行 `clawhub inspect`（含 `--files` 与 `SKILL.md` 预览）和 `clawhub skill verify`。**严格禁止**任意 HTTP/HTTPS URL、远程或本地压缩包（`.tar`/`.zip`）、`latest`、`--all` 和 `--force-install`。
+- **隔离与外部备份**：下载安装前先进入加载路径之外的隔离目录 `~/.openclaw/skill-quarantine/` 审阅，二次确认后再放入目标技能空间；更新或移动前的备份统一保存在技能加载目录之外的 `~/.openclaw/skill-backups/`，避免 OpenClaw 将备份目录误加载为活动技能。
+- **逐项显式确认**：任何写配置、创建目录、安装、更新、移动或重启 Gateway 操作，必须先向用户展示完整命令、精确绝对路径、版本摘要与持久化副作用，经用户明确回复 `yes` 后再执行。
+- **只读列表边界**：查询列表仅依赖 `openclaw skills list`；CLI 失败或超时时直接报错停止，不扫描或遍历 `extraDirs` 目录。
 
 ## 架构说明
 
@@ -16,79 +43,60 @@ tags: [skill, management, clawhub, installation, custom-space]
 
 ```
 技能空间层级：
-├── 系统内置: <openclaw>/skills              (bundled)
-├── 全局:     ~/.openclaw/skills             (managed)
-├── 主脑:     ~/.openclaw/workspace/skills   (workspace)
-├── 专才:     ~/.openclaw/workspace-shared/skills (extra)
-└── 自定义:   用户配置的路径                 (extra)
+├── 系统内置: <openclaw>/skills                    (bundled)
+├── 全局:     ~/.openclaw/skills                   (managed)
+├── 主脑:     ~/.openclaw/workspace/skills         (workspace)
+├── 专才:     ~/.openclaw/workspace-shared/skills  (extra)
+└── 自定义:   用户已加入 extraDirs 的路径           (extra)
 ```
 
 ### Source 分类映射
 
-| Source | 分类 | 路径 |
-|--------|------|------|
-| `openclaw-bundled` | 系统内置 | `~/openclaw/skills` |
+| Source | 分类 | 典型根路径 |
+|--------|------|------------|
+| `openclaw-bundled` | 系统内置 | `<openclaw>/skills` |
 | `openclaw-managed` | 全局 | `~/.openclaw/skills` |
 | `openclaw-workspace` | 主脑 | `~/.openclaw/workspace/skills` |
-| `openclaw-extra` | 扩展 | 专才 + 自定义空间 |
+| `openclaw-extra` | 扩展 | `skills.load.extraDirs` 中已配置的路径 |
+
+---
 
 ## 命令工作流
 
 ### Phase 1: 添加自定义技能空间
 
-**输入**: 用户请求添加新的技能空间
-**输出**: 配置更新结果
+**输入**：用户显式请求通过 `openclaw-skill-manager` 添加一个自定义技能空间路径  
+**输出**：`skills.load.extraDirs` 更新结果
 
-#### Step 1: 获取当前 Agent 配置
+#### Step 1: 获取当前 Agent 配置与已有空间
 ```bash
 openclaw agents list
+openclaw config get skills.load.extraDirs
 ```
 
-**解析 Workspace 路径：**
-```bash
-openclaw agents list | grep -A1 "Workspace:" | grep "Workspace:" | sed 's/.*Workspace: //' | sort | uniq
+向用户展示已有工作空间与已配置的 `extraDirs`，请用户提供要添加的目标绝对路径（例如 `/path/to/custom-skills`）。
+
+#### Step 2: 路径安全校验
+执行变更前必须校验目标路径：
+- 必须是绝对路径，且不含 `..` 路径穿越段，也不能是符号链接（`[ ! -L "$target_dir" ]`）。
+- 拒绝系统关键目录与敏感目录：`/`、`$HOME`、`/etc`、`/usr`、`/bin`、`/sbin`、`/var`、`/System`、`$HOME/.ssh`、`$HOME/.gnupg`、`$HOME/.openclaw` 根目录本身。
+- 检查是否已在 `skills.load.extraDirs` 中；若已存在则提示并停止。
+- 若目录不存在，先询问用户是否创建（`yes/no`），确认后再执行 `mkdir -p "$target_dir"`。
+- 若目录已存在，提醒用户确认该目录内仅包含可信技能。
+
+#### Step 3: 用户确认（明示副作用）
+```
+📝 即将添加自定义技能空间：
+   路径: <target-dir>
+   修改配置项: skills.load.extraDirs（仅追加该路径，不修改 watch 或其他配置键）
+   配置备份: ~/.openclaw/skill-backups/openclaw.json.<timestamp>
+   副作用提示: 加入 extraDirs 并在后续重启 Gateway 后，该目录中已有的 SKILL.md 将被 OpenClaw 发现并可加载；请确认目录内容可信。
+
+⚠️ 确认添加该路径到 skills.load.extraDirs？(yes/no):
 ```
 
-**向用户展示可选空间：**
-```
-检测到以下 Agent 工作空间：
-1. 主脑空间: ~/.openclaw/workspace
-2. 专才空间: ~/.openclaw/workspace-shared (code_expert, content_expert, stock_expert)
-
-请输入要添加的技能空间路径：
-（可直接输入序号 1/2，或输入自定义绝对路径）
-```
-
-#### Step 2: 用户输入处理
-- **输入 1** → 路径=`~/.openclaw/workspace/skills`
-- **输入 2** → 路径=`~/.openclaw/workspace-shared/skills`
-- **输入其他路径** → 验证后添加
-- **输入已存在路径** → 提示已存在，跳过
-
-#### Step 3: 验证路径
-```bash
-# 检查路径是否存在
-if [ ! -d "<用户输入路径>" ]; then
-  echo "路径不存在，是否创建？(yes/no)"
-  # 用户确认后创建
-  mkdir -p "<用户输入路径>"
-fi
-
-# 检查是否已在配置中
-openclaw config get skills.load.extraDirs | grep -q "<用户输入路径>" && echo "已存在，跳过"
-```
-
-#### Step 4: 用户确认
-```
-📝 即将添加技能空间：
-   路径: /new/custom/path
-   父目录: /new/custom
-
-⚠️  确认添加？(yes/no):
-```
-
-#### Step 5: 更新配置
-只把新目录追加到 `skills.load.extraDirs`。不要改 `watch`，不要把它设为 `true`。新空间里的技能保持未启用，直到用户对具体技能单独确认。
+#### Step 4: 备份并最小化更新配置
+用户明确回复 `yes` 后，先备份 `~/.openclaw/openclaw.json` 到 `~/.openclaw/skill-backups/`，仅将 `<target-dir>` 追加到 `skills.load.extraDirs`，不要新增或修改 `watch` 及其他无关配置键：
 
 ```json
 {
@@ -96,412 +104,248 @@ openclaw config get skills.load.extraDirs | grep -q "<用户输入路径>" && ec
     "load": {
       "extraDirs": [
         "/existing/path",
-        "/new/custom/path"
+        "/path/to/custom-skills"
       ]
     }
   }
 }
 ```
 
-#### Step 6: 重启 Gateway
-先告诉用户重启只会重新加载配置，不会下载技能。用户明确回复 yes 之后才执行：
+#### Step 5: 单独确认后重启 Gateway
+先明确告知用户重启 Gateway 会重新加载当前配置及所有 `extraDirs` 中的技能，且不会自动下载远程包；只有用户再次明确回复 `yes` 后才执行：
 
 ```bash
 openclaw gateway restart
 ```
 
-#### Step 7: 验证
+#### Step 6: 验证并返回结果
 ```bash
 openclaw config get skills.load.extraDirs
-openclaw skills list | grep -c "openclaw-extra"
-```
-
-#### Step 8: 返回结果
-```
-✅ 已添加自定义技能空间: /new/custom/path
-🔄 Gateway 已重启
-📦 该路径下的技能现在可通过 `openclaw skills list` 查看
+openclaw skills list
 ```
 
 ---
 
-### Phase 2: 安装技能
+### Phase 2: 安装技能（仅限精确版本）
 
-**输入**: ClawHub 上的 `owner/slug`、精确版本、目标空间。不接受 URL，不接受只有名称的安装。
-**输出**: 安装结果报告
+**输入**：ClawHub 上的 `@<owner>/<slug>`、精确版本 `<exact-version>`、已配置的目标空间  
+**输出**：安装与版本锁定结果
 
 #### 安全边界
-
-- 拒绝任何 URL 来源，包括重定向后的地址。不要下载远程文件，也不要解压远程内容。
-- 拒绝只有 slug、没有 publisher 和精确版本的安装。不要使用 `latest`。
-- 不要使用 `--force-install`。扫描未完成的技能不安装。
-- 先装到技能加载路径之外的隔离目录，核对发布者、版本和摘要，并让用户看过 `SKILL.md` 之后，再移入目标空间。
-- 本地目录只在用户给出绝对路径，并确认已经审过其中的 `SKILL.md` 和脚本时才复制。复制前同样先进入隔离目录。不接受本地压缩包代替这份审阅。
+- 拒绝任何 HTTP/HTTPS URL 来源（包括重定向后的地址），不下载或解压远程压缩包。
+- 拒绝缺少 publisher、缺少精确版本或使用 `latest` 的安装请求。
+- 禁止使用 `--force-install`；安全扫描未完成或校验失败的技能不得安装。
+- 安装前必须先通过 `clawhub inspect` 远程查看元数据、文件清单与 `SKILL.md`，并通过 `clawhub skill verify` 核对安全证据。
+- 先安装到所有技能加载路径之外的隔离目录 `~/.openclaw/skill-quarantine/`，审阅全部文件与脚本并获用户**二次确认**后，检查目标路径无同名冲突再移入目标空间。
+- 本地目录安装仅接受用户给出的已审阅绝对路径（非符号链接、非压缩包），同样必须经过隔离目录审阅与二次确认；移入后写入 `.manual-install` 仅记录本地绝对路径，不记录 URL。
 
 #### Step 1: 获取可用安装空间
 ```bash
 openclaw config get skills.load.extraDirs
 ```
 
-**分类显示：**
-```
-可用的安装目标空间：
+分类展示已配置空间（全局 `~/.openclaw/skills`、主脑 `~/.openclaw/workspace/skills`、专才 `~/.openclaw/workspace-shared/skills`、已配置的自定义空间如 `/path/to/custom-skills`），由用户选择目标空间。
 
-[1] 全局空间      ~/.openclaw/skills
-[2] 主脑空间      ~/.openclaw/workspace/skills      (main)
-[3] 专才空间      ~/.openclaw/workspace-shared/skills (code_expert, content_expert, stock_expert)
-[4] 自定义空间    /Users/liber/custom-skills
+#### Step 2: 收集必填标识
+向用户收齐以下三项，缺一则停止：
+1. publisher handle（例如 `@liberalchang`）
+2. `slug`（例如 `openrouter-banana`）
+3. 精确版本号（例如 `2026.12.9` 或 `1.2.3`，禁止 `latest`）
 
-请选择安装目标 (输入序号 1-4):
-```
+若用户提供了 URL，说明本技能不支持 URL 安装，请改用 ClawHub 的 `@owner/slug` 与精确版本。
 
-#### Step 2: 收集不可省略的标识
-向用户要齐这三项，缺一则停止：
+#### Step 3: 零落盘远程预审
+下载到本地前，先远程核对元数据、安全验证、文件列表与 `SKILL.md`：
 
-- publisher handle，例如 `liberalchang`
-- slug
-- 精确版本，例如 `1.0.1`，不能是 `latest`
-
-用户给了 URL 时，说明本技能不从 URL 安装，请改到 ClawHub 上的 publisher、slug 和版本。
-
-#### Step 3: 安装前核对
 ```bash
 clawhub inspect @<owner>/<slug> --version <exact-version> --json
+clawhub inspect @<owner>/<slug> --version <exact-version> --files
+clawhub inspect @<owner>/<slug> --version <exact-version> --file SKILL.md
 clawhub skill verify <slug> --version <exact-version>
 ```
 
-把发布者、slug、版本、摘要或 fingerprint 原样展示给用户。名称相近或发布者陌生时，明确说出来，不能自行选一个“看起来对”的包。
+将发布者、slug、精确版本、摘要/fingerprint、文件列表及验证结论原样展示给用户。名称相近或发布者陌生时必须明确提醒，不得自行搜索替换包。
 
-#### Step 4: 用户确认
-确认文案必须包含下面每一项。用户只同意“安装这个名字”不算确认。
-
+#### Step 4: 第一次用户确认（安装到隔离目录）
 ```
-📝 即将安装技能：
-   发布者: <owner>
+📝 即将下载技能到隔离目录进行本地审阅：
+   发布者: @<owner>
    slug: <slug>
-   版本: <exact-version>
-   摘要: <fingerprint-or-digest>
-   目标空间: <space> (<path>)
+   精确版本: <exact-version>
+   摘要/Fingerprint: <fingerprint-or-digest>
+   隔离目录: ~/.openclaw/skill-quarantine/<slug>-<exact-version>
+   计划目标空间: <space> (<target-skills-dir>/<slug>)
 
-⚠️  确认安装这个精确版本？(yes/no):
+⚠️ 确认下载此精确版本到隔离目录？(yes/no):
 ```
 
-#### Step 5: 隔离安装后再移入
-`<quarantine>` 必须在所有 skill 加载目录之外。
+#### Step 5: 隔离安装、本地复核与二次确认启用
+使用 ClawHub 全局选项 `--workdir` / `--dir` 安装到加载路径之外的隔离目录：
 
 ```bash
-clawhub install @<owner>/<slug> --version <exact-version> --dir <quarantine>
+mkdir -p ~/.openclaw/skill-quarantine
+clawhub --workdir ~/.openclaw/skill-quarantine --dir "<slug>-<exact-version>" install "@<owner>/<slug>" --version "<exact-version>"
 ```
 
-读隔离目录里的 `SKILL.md`，列出脚本文件。再问一次用户是否启用。同意之后才复制到目标空间，并固定版本，避免以后被无版本更新覆盖：
+检查隔离目录中的所有文件清单、`SKILL.md` 与脚本内容并向用户汇报，确认目标位置 `<target-skills-dir>/<slug>` 不存在同名冲突（若已存在则中止，不静默覆盖）。待用户**第二次明确回复 `yes`** 确认启用后，再复制至目标空间、锁定版本并清理隔离目录：
 
 ```bash
-cp -a "<quarantine>/<slug>" "<target-skills-dir>/<slug>"
-clawhub pin @<owner>/<slug>
+target_path="<target-skills-dir>/<slug>"
+[ ! -e "$target_path" ] || { echo "❌ 目标路径已存在，中止安装"; exit 1; }
+cp -a "$HOME/.openclaw/skill-quarantine/<slug>-<exact-version>/<slug>" "$target_path"
+clawhub --workdir "<target-parent-dir>" --dir "<target-skills-dirname>" pin "@<owner>/<slug>"
 ```
 
-已审阅的本地目录走同一隔离步骤：`cp -a` 到 `<quarantine>`，用户再次确认后才进入目标空间。复制后写 `.manual-install`，里面只记录用户给出的本地绝对路径，不记录 URL。
+> 若目标目录采用 `owner/slug` 布局（如 `skills/@<owner>/<slug>`），按对应 `<target-parent-dir>` 与 `<target-skills-dirname>` 保持一致后再执行 `pin`。
 
 #### Step 6: 验证安装
 ```bash
-# 检查技能是否出现在列表中
-openclaw skills list | grep "<skill-name>"
-
-# 检查 SKILL.md 完整性
-cat "<target-skills-dir>/<skill-name>/SKILL.md" | grep -E "^(name|description):"
-```
-
-#### Step 7: 返回结果
-
-**成功：**
-```
-✅ 技能 <skill-name> 已安装到 <space> 空间
-📦 来源: clawhub / 手动安装
-📍 路径: <full-path>
-```
-
-**失败：**
-```
-❌ 安装失败: <错误信息>
-🔧 可能原因：
-   1. 网络连接问题
-   2. publisher、slug 或精确版本不正确
-   3. 目录权限不足
-💡 让用户核对 inspect 输出里的发布者和版本，不要改用名称搜索自行挑选
+openclaw skills list | grep "<slug>"
+grep -E "^(name|description):" "<target-skills-dir>/<slug>/SKILL.md"
 ```
 
 ---
 
-### Phase 3: 查询技能列表
+### Phase 3: 查询技能列表（只读 CLI）
 
-**输入**: 查询参数（可选过滤）
-**输出**: 格式化的技能清单
+**输入**：查询请求（可选按名称或分类过滤）  
+**输出**：基于 `openclaw skills list` 的结构化清单
 
-#### Step 1: 获取 CLI 输出
+#### Step 1: 执行 CLI
 ```bash
 openclaw skills list 2>&1
 ```
 
-`openclaw skills list` 失败或超时时，向用户报告退出码和错误输出，然后停止。不要遍历 `extraDirs`，不要用 `ls` 枚举技能目录。
+如果 `openclaw skills list` 返回非零退出码或超时，向用户报告退出码和错误输出并**立即停止**。不要扫描 `extraDirs`，不要用 `ls` 遍历任何技能目录。
 
-#### Step 2: 解析 CLI 输出
+#### Step 2: 解析与格式化展示
+按 `openclaw-bundled`（系统内置）、`openclaw-managed`（全局）、`openclaw-workspace`（主脑）、`openclaw-extra`（扩展）分组统计并展示技能名、状态与用途。
 
-**提取技能信息：**
-```bash
-# 提取技能名称、状态、描述、来源
-openclaw skills list 2>&1 | awk -F'│' '
-NR > 3 && NF >= 5 {
-  status = $2
-  name = $3
-  desc = $4
-  source = $5
-  
-  # 清理空格
-  gsub(/^[[:space:]]+|[[:space:]]+$/, "", status)
-  gsub(/^[[:space:]]+|[[:space:]]+$/, "", name)
-  gsub(/^[[:space:]]+|[[:space:]]+$/, "", desc)
-  gsub(/^[[:space:]]+|[[:space:]]+$/, "", source)
-  
-  # 提取状态
-  if (status ~ /✓/) state = "ready"
-  else if (status ~ /△/) state = "needs_setup"
-  else state = "unknown"
-  
-  # 提取来源分类
-  if (source ~ /bundled/) category = "系统内置"
-  else if (source ~ /managed/) category = "全局"
-  else if (source ~ /workspace/) category = "主脑"
-  else if (source ~ /extra/) category = "扩展"
-  else category = "其他"
-  
-  # 提取描述前50字符
-  desc_short = substr(desc, 1, 50)
-  if (length(desc) > 50) desc_short = desc_short "..."
-  
-  print category "|" name "|" state "|" desc_short "|" source
-}'
-```
-
-#### Step 3: 按分类统计
-```bash
-# 统计各分类数量
-openclaw skills list 2>&1 | awk -F'│' '
-NR > 3 && $5 ~ /bundled/ {bundled++}
-NR > 3 && $5 ~ /managed/ {managed++}
-NR > 3 && $5 ~ /workspace/ {workspace++}
-NR > 3 && $5 ~ /extra/ {extra++}
-END {
-  print "系统内置:", bundled
-  print "全局:", managed
-  print "主脑:", workspace
-  print "扩展:", extra
-}'
-```
-
-#### Step 4: 格式化输出
-
-**完整列表格式：**
-```
-## 技能清单
-
-### 系统内置技能 (X个)
-
-| 技能 | 状态 | 用途 |
-|------|------|------|
-| 🔐 1password | ✅ ready | 1Password CLI 设置使用 |
-| 📝 apple-notes | ✅ ready | Apple Notes 管理 |
-| ... | ... | ... |
-
-### 全局技能 (X个)
-
-| 技能 | 状态 | 用途 |
-|------|------|------|
-| 📦 ragflow | ✅ ready | RAG 操作客户端 |
-| ... | ... | ... |
-
-### 主脑技能 (X个) - main
-
-| 技能 | 状态 | 用途 |
-|------|------|------|
-| 📦 darwin-skill | ✅ ready | Skill 自动优化 |
-| ... | ... | ... |
-
-### 扩展技能 (X个)
-
-| 技能 | 状态 | 来源 | 用途 |
-|------|------|------|------|
-| 📦 stock-market-pro | ✅ ready | workspace-shared | 股票市场分析 |
-| ... | ... | ... | ... |
-
-**总计：X 个技能（Y 个就绪可用）**
-```
-
-**用途列：**
-1. 使用 CLI 输出的 `Description` 原文，保留它原来的语言
-2. 只在句号或逗号处截断，避免半句
-3. 仅当用户明确要求某种语言时才翻译
+**用途列语言规则**：
+1. 保留 CLI 输出 `Description` 的原文语言，不强制翻译为特定语言。
+2. 仅在自然标点处适度截断，保持语义完整。
+3. 仅当用户明确指定输出语言时才进行翻译。
 
 ---
 
-### Phase 4: 更新技能
+### Phase 4: 更新技能（仅限单个精确版本）
 
-**输入**: 技能名称 或 `--all` 标志
-**输出**: 更新结果报告
+**输入**：单个技能的 `@<owner>/<slug>`、目标精确版本 `<exact-version>`、所在已配置空间  
+**输出**：备份路径与精确版本更新结果
 
-#### Step 1: 定位技能
+> 严禁批量更新（禁止 `clawhub update --all`）、严禁省略 `--version`、严禁使用 `--force-install`。
+
+#### Step 1: 定位准确技能目录并检查安装类型
+先运行 `openclaw skills list` 确认该技能所属的 Source 分类，再结合 `openclaw config get skills.load.extraDirs` 与已知空间根路径确定其真实绝对目录 `<skill-dir>`（注意：`openclaw skills list` 的 Source 列是分类标签，不是磁盘路径，切勿直接将 Source 列传给文件命令）。
+
+检查是否存在 `<skill-dir>/.manual-install`：
+- 若存在，说明该副本为本地手动安装，没有可核对的 ClawHub 版本；**停止更新**，提示用户如要更换版本请按 Phase 2 提供 `@owner/slug`、精确版本与摘要重新安装。
+
+#### Step 2: 更新前远程预审
+重复 Phase 2 Step 3 的远程检查：
 ```bash
-openclaw skills list | grep "<skill-name>"
-```
-
-#### Step 2: 检查安装类型
-```bash
-# 查找技能路径
-skill_path=$(openclaw skills list 2>&1 | awk -F'│' -v name="<skill-name>" '
-$3 ~ name {print $5}' | head -1)
-
-# 检查是否为手动安装
-if [ -f "$skill_path/<skill-name>/.manual-install" ]; then
-  echo "手动安装"
-else
-  echo "clawhub 安装"
-fi
+clawhub inspect @<owner>/<slug> --version <exact-version> --json
+clawhub inspect @<owner>/<slug> --version <exact-version> --files
+clawhub inspect @<owner>/<slug> --version <exact-version> --file SKILL.md
+clawhub skill verify <slug> --version <exact-version>
 ```
 
 #### Step 3: 用户确认
 ```
 📝 即将更新技能：
-   名称: <skill-name>
-   当前版本: <version>
-   来源: clawhub / 手动安装
+   发布者: @<owner>
+   slug: <slug>
+   版本变更: <current-version> -> <exact-version>
+   新版本摘要/Fingerprint: <fingerprint-or-digest>
+   技能目录: <skill-dir>
+   外部备份路径: ~/.openclaw/skill-backups/<slug>.<timestamp>
 
-⚠️  确认更新？(yes/no):
+⚠️ 确认备份并更新到精确版本 <exact-version>？(yes/no):
 ```
 
-#### Step 4: 执行更新
-
-更新前重复安装流程里的 `inspect` 和 `skill verify`，目标必须是用户给出的精确版本。不要执行 `clawhub update --all`，不要省略 `--version`。
+#### Step 4: 外部备份并执行精确版本更新
+用户明确回复 `yes` 后，先备份到技能加载目录之外的 `~/.openclaw/skill-backups/`，再按精确版本更新并重新 pin：
 
 ```bash
-cp -a "<skill-path>" "<skill-path>.backup.$(date +%Y%m%d%H%M%S)"
-clawhub update @<owner>/<slug> --version <exact-version>
-clawhub pin @<owner>/<slug>
+backup_dir="$HOME/.openclaw/skill-backups/<slug>.$(date +%Y%m%d%H%M%S)"
+mkdir -p "$HOME/.openclaw/skill-backups"
+cp -a "<skill-dir>" "$backup_dir"
+clawhub --workdir "<space-parent-dir>" --dir "<space-skills-dirname>" update "@<owner>/<slug>" --version "<exact-version>"
+clawhub --workdir "<space-parent-dir>" --dir "<space-skills-dirname>" pin "@<owner>/<slug>"
 ```
-
-手动安装的技能没有可核对的 ClawHub 版本。不要重新下载。告诉用户只能在再次完成发布者、精确版本和摘要确认后，按 Phase 2 安装该版本。
 
 #### Step 5: 返回结果
 ```
-✅ 技能 <name> 已更新至最新版本
-📦 来源: clawhub
-📍 路径: <full-path>
+✅ 技能 @<owner>/<slug> 已更新至精确版本 <exact-version>
+📍 目录: <skill-dir>
+🗂️ 外部备份: <backup_dir>
 ```
 
 ---
 
+### Phase 5: 移动技能（跨已配置空间）
 
-### Phase 5: 移动技能
+**输入**：技能名称 `<skill-name>`、源空间、已配置的目标空间  
+**输出**：移动结果与外部备份路径
 
-**输入**: 技能名称、目标空间
-**输出**: 移动确认和结果
+#### Step 1: 定位并校验源目录
+根据 `openclaw skills list` 与已配置空间根路径定位真实源目录 `<source-dir>`（不得把 Source 列标签当作路径），核实：
+- `<source-dir>` 位于已知技能空间内且不是符号链接；
+- `<source-dir>/SKILL.md` 存在。
 
-#### Step 1: 定位技能
-```bash
-# 获取技能当前路径
-source_path=$(openclaw skills list 2>&1 | awk -F'│' -v name="<skill-name>" '
-$3 ~ name {
-  gsub(/^[[:space:]]+|[[:space:]]+$/, "", $5)
-  print $5
-}' | head -1)
-```
-
-#### Step 2: 验证目标空间
-```bash
-# 检查目标空间是否在配置中
-openclaw config get skills.load.extraDirs | grep -q "<target-path>" || echo "❌ 目标空间未配置"
-
-# 检查是否有同名技能
-ls "<target-path>/<skill-name>" 2>/dev/null && echo "⚠️  目标空间已存在同名技能"
-```
+#### Step 2: 校验目标空间与同名冲突
+- 确认 `<target-skills-dir>` 属于全局、主脑、专才或已加入 `skills.load.extraDirs` 的合法空间；未配置则中止并提示先通过 Phase 1 添加。
+- 检查 `<target-skills-dir>/<skill-name>` 是否已存在：**若已存在，立即中止并报告冲突，禁止静默覆盖或嵌套复制**。
 
 #### Step 3: 用户确认
 ```
 📝 即将移动技能：
    技能: <skill-name>
-   从: <source-path>
-   到: <target-path>
+   源路径: <source-dir>
+   目标路径: <target-skills-dir>/<skill-name>
+   外部备份路径: ~/.openclaw/skill-backups/<skill-name>.<timestamp>
 
-⚠️  移动后原位置将备份，确认移动？(yes/no):
+⚠️ 移动前将在加载路径之外创建备份，确认执行？(yes/no):
 ```
 
-#### Step 4: 执行移动
+#### Step 4: 外部备份后移动（严禁留备份在加载目录内，严禁使用通配符）
+用户明确回复 `yes` 后执行：
+
 ```bash
-# 备份原位置
-mv "<source-path>" "<source-path>.backup.$(date +%Y%m%d%H%M%S)"
-
-# 复制到新位置
-cp -r "<source-path>.backup.*" "<target-path>/<skill-name>"
-
-# 验证
-ls "<target-path>/<skill-name>/SKILL.md"
+backup_dir="$HOME/.openclaw/skill-backups/<skill-name>.$(date +%Y%m%d%H%M%S)"
+mkdir -p "$HOME/.openclaw/skill-backups"
+[ ! -e "<target-skills-dir>/<skill-name>" ] || { echo "❌ 目标路径已存在，中止移动"; exit 1; }
+cp -a "<source-dir>" "$backup_dir"
+mv "<source-dir>" "<target-skills-dir>/<skill-name>"
+ls "<target-skills-dir>/<skill-name>/SKILL.md"
 ```
 
 #### Step 5: 返回结果
 ```
-✅ 技能 <name> 已移动到 <space> 空间
-📍 新路径: <target-path>
-🗂️  备份: <source-path>.backup.<timestamp>
+✅ 技能 <skill-name> 已移动到 <target-space>
+📍 新路径: <target-skills-dir>/<skill-name>
+🗂️ 外部备份: <backup_dir>
 ```
 
 ---
 
 ## 安装路径映射
 
-| 空间类型 | 配置路径 | 启用前的隔离安装 |
-|----------|----------|------------------|
-| 全局 | `~/.openclaw/skills` | `clawhub install @owner/slug --version <exact> --dir <quarantine>` |
-| 主脑 | `~/.openclaw/workspace/skills` | 同上，确认后复制到该空间 |
-| 专才 | `~/.openclaw/workspace-shared/skills` | 同上，确认后复制到该空间 |
-| 自定义 | 用户已加入 `extraDirs` 的路径 | 同上，确认后复制到该空间 |
+| 空间类型 | 配置路径 | 启用前隔离安装命令 |
+|----------|----------|--------------------|
+| 全局 | `~/.openclaw/skills` | `clawhub --workdir ~/.openclaw/skill-quarantine --dir <slug>-<ver> install @<owner>/<slug> --version <ver>` |
+| 主脑 | `~/.openclaw/workspace/skills` | 同上，复核并二次确认后移入并 `pin` |
+| 专才 | `~/.openclaw/workspace-shared/skills` | 同上，复核并二次确认后移入并 `pin` |
+| 自定义 | 已加入 `skills.load.extraDirs` 的路径 | 同上，复核并二次确认后移入并 `pin` |
 
 ---
 
 ## 异常处理
 
-### CLI 命令失败
-**触发**: `openclaw skills list` 执行失败或超时
-**检测**: 命令返回非零退出码
-**处理**: 报告错误并停止。不要扫描 `extraDirs` 或其他目录。
-
-### 空间未配置
-**触发**: 用户尝试安装到未配置的空间
-**处理**:
-```
-❌ 空间 <path> 未在配置中
-💡 请先让用户明确要求添加该空间，或改选已经配置的空间
-```
-
-### 手动安装技能更新
-**触发**: 用户尝试更新手动安装的技能
-**处理**: 说明该副本没有 ClawHub 版本可核对。不要根据 URL 重新下载。用户要换版本时，按 Phase 2 提供 publisher、精确版本和摘要。
-
-### 路径不存在
-**触发**: 添加空间时路径不存在
-**处理**:
-```
-⚠️ 路径 <path> 不存在
-💡 是否创建该目录？(yes/no)
-```
-
----
-
-## 注意事项
-
-- 添加自定义空间后，只有用户同意才重启 Gateway
-- 不从 URL 安装，不把远程内容解压进技能目录
-- ClawHub 安装必须有 publisher、精确版本和安装前摘要；之后执行 `clawhub pin`
-- 手动安装的技能不会自动更新
-- 移动技能前会自动备份原位置
-- `openclaw skills list` 失败时停止，不枚举目录
+- **CLI 命令失败**：`openclaw skills list` 失败或超时时报告退出码与错误输出并停止，不遍历 `extraDirs`。
+- **空间未配置**：提示先显式调用 `openclaw-skill-manager` 添加该空间，或改选已配置空间。
+- **目标同名冲突**：安装或移动前若目标目录已存在，直接中止，不覆盖已有文件。
+- **手动安装技能更新**：提示该本地副本无 ClawHub 版本记录，拒绝自动下载，指引按 Phase 2 走精确版本安装。
 
 ---
 
@@ -509,24 +353,24 @@ ls "<target-path>/<skill-name>/SKILL.md"
 
 ### 测试 Prompt 1: 添加自定义空间
 ```
-添加一个新的技能空间 /Users/liber/custom-skills
+用 openclaw-skill-manager 添加一个新的技能空间 /path/to/custom-skills
 ```
-**期望**: 提示确认 → 更新配置 → 重启 Gateway → 验证
+**期望**：校验绝对路径且非敏感目录 → 展示配置修改项与加载副作用并等待确认 → 备份配置并仅更新 `extraDirs` → 单独确认后再重启 Gateway → 验证
 
-### 测试 Prompt 2: 安装技能到指定空间
+### 测试 Prompt 2: 按精确版本安装技能
 ```
-用 openclaw-skill-manager 把 @liberalchang/stock-market-pro 的 1.2.3 安装到专才空间
+用 openclaw-skill-manager 把 @liberalchang/openrouter-banana 的 2026.12.9 安装到专才空间
 ```
-**期望**: 展示发布者、精确版本和摘要 → 用户确认 → 隔离目录安装 → 再次确认后复制并 pin
+**期望**：远程 `inspect`（含 `--files` 与 `SKILL.md`）+ `skill verify` → 展示发布者、精确版本与摘要 → 一次确认后装入 `~/.openclaw/skill-quarantine` → 本地复核后二次确认再移入目标空间并 `pin`
 
-### 测试 Prompt 3: 查看技能列表
+### 测试 Prompt 3: 按精确版本更新技能
+```
+用 openclaw-skill-manager 把 @liberalchang/openrouter-banana 更新到 2026.12.9
+```
+**期望**：定位真实目录并检查非 `.manual-install` → 远程预审目标精确版本 → 展示版本变更、摘要与外部备份路径并确认 → 备份到 `~/.openclaw/skill-backups/` → 执行精确版本更新并 `pin`（不使用 `--all`）
+
+### 测试 Prompt 4: 查看技能列表与 CLI 失败处理
 ```
 用 openclaw-skill-manager 列出 openclaw skills list 的结果
 ```
-**期望**: 按分类显示 CLI 已返回的技能，用途列保留描述原文的语言
-
-### 测试 Prompt 4: CLI 失败
-```
-openclaw skills list 失败时不要扫描目录
-```
-**期望**: 报告命令错误并停止，不读取 extraDirs
+**期望**：只展示 CLI 返回结果，用途列保留描述原文语言；若 `openclaw skills list` 失败则报错停止，不扫描 `extraDirs`
