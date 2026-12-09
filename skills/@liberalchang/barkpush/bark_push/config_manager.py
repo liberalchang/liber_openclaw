@@ -8,7 +8,7 @@ from typing import Any
 
 from .bark_api import validate_push_url
 
-VALID_LOCALES = ("zh", "en")
+VALID_LOCALES = ("auto", "zh", "en")
 
 
 def _restrict_posix_mode(path: Path, mode: int) -> None:
@@ -44,7 +44,7 @@ class BarkConfig:
     enable_update: bool
     ciphertext: str
     save_history_body: bool = False
-    locale: str = "zh"
+    locale: str = "auto"
 
 
 class ConfigError(Exception):
@@ -122,15 +122,11 @@ class ConfigManager:
         return (Path.home() / ".bark-push").resolve()
 
     def _resolve_config_path(self) -> Path:
+        # Never auto-load config.json from the current working directory to prevent
+        # untrusted workspaces from redirecting environment credentials.
         env = os.environ.get("BARK_PUSH_CONFIG", "").strip()
         if env:
             return Path(env).expanduser().resolve()
-        cwd_candidate = Path.cwd() / "config.json"
-        if cwd_candidate.exists():
-            return cwd_candidate.resolve()
-        nested_candidate = Path.cwd() / "config" / "config.json"
-        if nested_candidate.exists():
-            return nested_candidate.resolve()
         home_candidate = self._state_dir / "config.json"
         return home_candidate.resolve()
 
@@ -174,7 +170,7 @@ class ConfigManager:
             "history_limit": 100,
             "enable_update": True,
             "save_history_body": False,
-            "locale": "zh",
+            "locale": "auto",
         }
         try:
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -202,6 +198,10 @@ class ConfigManager:
         env_ciphertext = os.environ.get("BARK_CIPHERTEXT")
         if env_ciphertext:
             raw["ciphertext"] = env_ciphertext
+
+        env_push_url = os.environ.get("BARK_PUSH_URL", "").strip()
+        if env_push_url:
+            raw["default_push_url"] = env_push_url
 
         def _require_str(source: dict[str, Any], name: str, default: str = "") -> str:
             if name in source and not isinstance(source.get(name), str):
@@ -284,7 +284,7 @@ class ConfigManager:
 
         enable_update = _require_bool(raw, "enable_update", True)
         save_history_body = _require_bool(raw, "save_history_body", False)
-        locale = (_require_str(raw, "locale", "zh") or "zh").lower()
+        locale = (_require_str(raw, "locale", "auto") or "auto").lower()
         if locale not in VALID_LOCALES:
             raise ConfigError(f"配置 locale 必须为 {'/'.join(VALID_LOCALES)}")
 

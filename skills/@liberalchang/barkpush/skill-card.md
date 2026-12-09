@@ -24,7 +24,7 @@ Global
 
 Risk: Notification payloads and device keys are transmitted to the configured Bark endpoint.
 
-Mitigation: `default_push_url` enforces `https://` (loopback HTTP allowed only for local tests), HTTP redirects are disabled, diagnostic errors redact `device_key` and `ciphertext`, and credentials can be provided via `BARK_USERS` and `BARK_CIPHERTEXT` environment variables.
+Mitigation: `default_push_url` enforces `https://` (loopback HTTP allowed only for local tests), HTTP redirects are disabled, diagnostic errors redact `device_key` and `ciphertext`, untrusted working-directory `config.json` files are never auto-loaded, and credentials/endpoints can be pinned via `BARK_USERS`, `BARK_CIPHERTEXT`, and `BARK_PUSH_URL` environment variables.
 
 Risk: Local push history could expose credentials, clipboard data, or private message content.
 
@@ -53,7 +53,7 @@ Mitigation: Remote deletion is blocked unless `--confirm-delete` is explicitly p
 
 ## Skill Version(s):
 
-2026.12.9 (date-based versioning; previous published version: 1.2.1)
+2026.12.9-1 (date-based versioning; previous published version: 2026.12.9)
 
 ## Ethical Considerations:
 

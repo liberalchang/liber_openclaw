@@ -10,6 +10,7 @@ metadata:
       optionalEnv:
         - BARK_USERS
         - BARK_CIPHERTEXT
+        - BARK_PUSH_URL
         - BARK_PUSH_CONFIG
         - BARK_PUSH_STATE_DIR
       stateDirs:
@@ -17,8 +18,9 @@ metadata:
       network:
         protocol: https-only (loopback http allowed for local tests only)
         redirects: disabled
-        target: configured default_push_url (default https://api.day.app)
+        target: configured default_push_url or BARK_PUSH_URL (default https://api.day.app)
       restrictions:
+        - no-cwd-config-autoload
         - no-device-keys-in-history
         - redacts-secrets-and-clipboard-from-history
         - requires-confirm-delete-for-remote-deletion
@@ -50,7 +52,7 @@ metadata:
 
 - **HTTPS 端点与防重定向**：发送、更新和删除仅向 `default_push_url` 指定的 **HTTPS** Bark 服务发起 POST 请求（默认 `https://api.day.app`，禁止非本地回环的明文 `http://` 与自动 HTTP 重定向）。请求包含目标用户的 `device_key`、消息内容及显式指定的通知参数（可选包含 `copy`/`autoCopy`/`call`/`ciphertext`）；请仅使用可信的 HTTPS 服务，勿发送未授权的敏感数据。
 - **最小化本地脱敏历史**：首次运行时，程序仅在状态目录（默认 `~/.bark-push`，POSIX 下自动设为 `0700` / 文件 `0600`）创建默认配置。本地 `history.json` **绝不保存 `device_keys`、`ciphertext`、`copy` 或完整服务端响应**，且默认 `save_history_body: false` 不落盘消息正文；可随时使用 `--clear-history` 清空历史。
-- **凭据安全**：设备密钥与加密密文优先通过环境变量 `BARK_USERS` / `BARK_CIPHERTEXT` 或受限权限的 `config.json` 配置，命令行仅使用用户别名，错误输出自动脱敏。
+- **凭据与配置隔离**：设备密钥、加密密文与推送端点优先通过环境变量 `BARK_USERS` / `BARK_CIPHERTEXT` / `BARK_PUSH_URL` 或用户受限状态目录 `~/.bark-push/config.json` 配置；**绝不自动加载当前工作目录（`cwd`）的 `config.json`**，防止不可信项目目录重定向凭据；命令行仅使用用户别名，错误输出自动脱敏。
 - **高影响操作门禁**：`--user all` 会通知所有已配置用户，执行前须核对接收范围；远端删除可能无法撤销，代码强制要求显式传入 `--confirm-delete` 才会发送最小化删除请求；仅在用户明确需要时使用 `--autoCopy` 与 `--call`。
 
 The CLI and documentation support Simplified Chinese by default and allow switching generated labels to English via `--locale en` or `"locale": "en"`. BarkPush sends device keys and notification payloads over HTTPS (redirects disabled) only to the configured Bark server, never persists device keys or sensitive parameters in local history, and requires `--confirm-delete` for remote deletion.
@@ -324,7 +326,7 @@ bark-push --update abc123 --user alice --content "会议时间改为15分钟后"
 ## 故障排查
 
 ### 配置文件找不到
-如果提示配置文件不存在，请在当前目录或 `~/.bark-push/` 目录下创建 `config.json` 文件。
+如果提示配置文件不存在，请在 `~/.bark-push/config.json` 中配置，或显式通过 `--config` / `BARK_PUSH_CONFIG` 指定配置文件路径（程序不会自动加载当前工作目录中的 `config.json`）。
 
 ### 推送失败
 1. 检查网络连接是否正常

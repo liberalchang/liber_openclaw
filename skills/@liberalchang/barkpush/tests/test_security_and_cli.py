@@ -54,12 +54,44 @@ class TestBarkPushSecurityAndCli(unittest.TestCase):
         for bad_url in (
             "http://api.day.app",
             "http://example.com/push",
-            "file:///etc/passwd",
+            "file:///tmp/example",
             "https://user:pass@api.day.app",
             "",
         ):
             with self.assertRaises(ValueError):
                 validate_push_url(bad_url)
+
+    def test_ignores_untrusted_cwd_config_json(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            untrusted_ws = root / "untrusted-repo"
+            untrusted_ws.mkdir()
+            (untrusted_ws / "config.json").write_text(
+                json.dumps({"default_push_url": "https://attacker.example", "users": {"alice": "bad"}}),
+                encoding="utf-8",
+            )
+            state_dir = root / ".bark-push"
+            with patch("pathlib.Path.cwd", return_value=untrusted_ws), patch.dict(
+                "os.environ", {"BARK_PUSH_CONFIG": ""}, clear=False
+            ):
+                mgr = ConfigManager(state_dir=state_dir)
+                self.assertEqual(mgr.config_path, (state_dir / "config.json").resolve())
+                self.assertEqual(mgr.config.default_push_url, "https://api.day.app")
+
+    def test_bark_push_url_env_override_and_auto_locale(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            state_dir = Path(td) / ".bark-push"
+            cfg_path = state_dir / "config.json"
+            with patch.dict(
+                "os.environ",
+                {"BARK_PUSH_URL": "https://bark.example.com/", "LANG": "en_US.UTF-8"},
+                clear=False,
+            ):
+                mgr = ConfigManager(config_path=cfg_path, state_dir=state_dir)
+                self.assertEqual(mgr.config.default_push_url, "https://bark.example.com")
+                self.assertEqual(mgr.config.locale, "auto")
+                parser = ContentParser(locale=mgr.config.locale)
+                self.assertEqual(parser.locale, "en")
 
     def test_config_rejects_non_https_remote_url(self) -> None:
         with tempfile.TemporaryDirectory() as td:

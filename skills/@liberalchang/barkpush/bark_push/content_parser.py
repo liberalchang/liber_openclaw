@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from enum import Enum
 
@@ -40,10 +41,20 @@ _LOCALE_LABELS = {
 }
 
 
+def _detect_locale(requested: str | None) -> str:
+    normalized = (requested or "auto").strip().lower()
+    if normalized in _LOCALE_LABELS:
+        return normalized
+    for env_key in ("LC_ALL", "LC_MESSAGES", "LANG"):
+        val = (os.environ.get(env_key) or "").strip().lower()
+        if val:
+            return "zh" if val.startswith("zh") else "en"
+    return "en"
+
+
 class ContentParser:
-    def __init__(self, locale: str = "zh") -> None:
-        normalized = (locale or "zh").strip().lower()
-        self._locale = normalized if normalized in _LOCALE_LABELS else "zh"
+    def __init__(self, locale: str = "auto") -> None:
+        self._locale = _detect_locale(locale)
 
     @property
     def locale(self) -> str:

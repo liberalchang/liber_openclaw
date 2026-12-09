@@ -125,11 +125,10 @@ bark-push --help-skill
 
 ## 配置说明
 ### 配置文件位置
-优先级如下：
-1. 命令行 `--config` 指定路径
-2. 当前目录 `config.json`
-3. `config/config.json`
-4. `~/.bark-push/config.json`
+优先级如下（为防止不可信工作目录重定向环境变量凭据，程序**不会**自动加载当前目录中的 `config.json`）：
+1. 命令行 `--config` 显式指定路径
+2. 环境变量 `BARK_PUSH_CONFIG`
+3. 用户状态目录 `~/.bark-push/config.json`（可通过 `BARK_PUSH_STATE_DIR` 覆盖）
 
 ### 最小可用配置示例
 ```json

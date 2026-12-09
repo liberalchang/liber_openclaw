@@ -26,5 +26,5 @@
   "history_limit": 100,
   "enable_update": true,
   "save_history_body": false,
-  "locale": "zh"
+  "locale": "auto"
 }
