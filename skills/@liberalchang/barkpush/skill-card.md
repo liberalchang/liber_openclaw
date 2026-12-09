@@ -1,6 +1,6 @@
 ## Description:
 
-Bark notification assistant for sending text, links, images, and mixed content to one or more Bark users with configuration, history, update, and delete support.
+Bark notification assistant for sending text, links, images, and mixed content to one or more configured Bark users over HTTPS, with optional device alert parameters (`call`, `autoCopy`/`copy`, `ciphertext`), `zh`/`en` label localization, sanitized local history, updates, and confirmation-gated remote deletion (`--confirm-delete`).
 
 This skill is ready for commercial/non-commercial use.
 
@@ -22,17 +22,17 @@ Global
 
 ## Known Risks and Mitigations:
 
-Risk: Device keys, notification bodies, clipboard values, and local history may expose sensitive information.
+Risk: Notification payloads and device keys are transmitted to the configured Bark endpoint.
 
-Mitigation: Treat device keys as credentials, avoid sensitive notification or clipboard content, and restrict permissions on the .bark-push state directory.
+Mitigation: `default_push_url` enforces `https://` (loopback HTTP allowed only for local tests), HTTP redirects are disabled, diagnostic errors redact `device_key` and `ciphertext`, and credentials can be provided via `BARK_USERS` and `BARK_CIPHERTEXT` environment variables.
 
-Risk: A custom or untrusted Bark server can receive notification content and device keys.
+Risk: Local push history could expose credentials, clipboard data, or private message content.
 
-Mitigation: Use a trusted HTTPS Bark endpoint for default_push_url and avoid HTTP or unknown custom endpoints.
+Mitigation: `history.json` never stores `device_keys`, `ciphertext`, `copy`, or full server responses, defaults `save_history_body` to `false`, restricts POSIX state directory/file permissions (`0700`/`0600`), and supports `--clear-history`.
 
-Risk: Broadcast, update, and delete commands can affect unintended recipients or messages.
+Risk: Broadcast, clipboard/call alerts, or remote deletion commands can affect unintended recipients or devices.
 
-Mitigation: Manually confirm recipients and push IDs before using --user all, --update, or --delete; disable update/history when not needed.
+Mitigation: Remote deletion is blocked unless `--confirm-delete` is explicitly passed and sends only a minimal deletion payload; users are prompted to confirm recipients before `--user all` and to use `--autoCopy`/`--call` only when explicitly requested.
 
 ## Reference(s):
 
@@ -49,11 +49,11 @@ Mitigation: Manually confirm recipients and push IDs before using --user all, --
 
 **Output Parameters:** [1D]
 
-**Other Properties Related to Output:** [May send Bark API requests and may write local configuration and notification history under the configured state directory.]
+**Other Properties Related to Output:** [Sends HTTPS POST requests only to the configured Bark endpoint with redirects disabled, and writes sanitized metadata history without device keys under `.bark-push/`.]
 
 ## Skill Version(s):
 
-1.2.0 (source: ClawHub release evidence)
+2026.12.9 (date-based versioning; previous published version: 1.2.1)
 
 ## Ethical Considerations:
 

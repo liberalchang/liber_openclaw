@@ -22,7 +22,33 @@ class ParsedContent:
     markdown: str | None
 
 
+_LOCALE_LABELS = {
+    "zh": {
+        "image": "图片",
+        "url": "链接",
+        "notification": "通知",
+        "links_heading": "链接：",
+        "images_heading": "图片：",
+    },
+    "en": {
+        "image": "Image",
+        "url": "Link",
+        "notification": "Notification",
+        "links_heading": "Links:",
+        "images_heading": "Images:",
+    },
+}
+
+
 class ContentParser:
+    def __init__(self, locale: str = "zh") -> None:
+        normalized = (locale or "zh").strip().lower()
+        self._locale = normalized if normalized in _LOCALE_LABELS else "zh"
+
+    @property
+    def locale(self) -> str:
+        return self._locale
+
     def parse(self, raw: str) -> ParsedContent:
         content = (raw or "").strip()
         if not content:
@@ -93,31 +119,33 @@ class ContentParser:
         )
 
     def auto_title_subtitle(self, parsed: ParsedContent) -> tuple[str, str]:
+        labels = _LOCALE_LABELS[self._locale]
         if parsed.content_type == ContentType.IMAGE_ONLY and parsed.images:
             host = safe_host(parsed.images[0])
-            return ("图片", host or "")
+            return (labels["image"], host or "")
         if parsed.content_type == ContentType.URL_ONLY and parsed.urls:
             host = safe_host(parsed.urls[0])
-            return ("链接", host or "")
+            return (labels["url"], host or "")
         base = (parsed.text or parsed.markdown or "").strip()
         if not base:
-            return ("通知", "")
+            return (labels["notification"], "")
         title = base[:12]
         subtitle = base[12:32].strip()
         return (title, subtitle)
 
     def _format_markdown(self, text: str, urls: list[str], images: list[str]) -> str:
+        labels = _LOCALE_LABELS[self._locale]
         parts: list[str] = []
         if text:
             parts.append(text)
         if urls:
             parts.append("")
-            parts.append("链接：")
+            parts.append(labels["links_heading"])
             for u in urls:
                 parts.append(f"- {u}")
         if images:
             parts.append("")
-            parts.append("图片：")
+            parts.append(labels["images_heading"])
             for img in images:
                 parts.append(f"![]({img})")
         return "\n".join(parts).strip()

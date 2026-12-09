@@ -1,6 +1,6 @@
 # Bark Push Skill 使用说明
 
-发送、更新和删除会连接配置的 Bark 服务。请使用可信的 HTTPS 端点，并将 `device_key` 作为凭据保管。启用 `enable_update` 时，本地历史可能包含密钥、消息内容、参数和服务响应。首次运行会创建状态目录，并在配置不存在时生成默认配置。
+发送、更新和删除仅连接配置的 HTTPS Bark 服务（禁用 HTTP 重定向，仅本地回环地址允许 HTTP 调试）。请将 `device_key` 和 `ciphertext` 作为凭据保管（推荐通过环境变量 `BARK_USERS` / `BARK_CIPHERTEXT` 提供）。本地历史 `history.json` **不保存 `device_keys`、`ciphertext`、`copy` 或完整服务响应**，且默认 `save_history_body: false` 不保存正文；可随时执行 `--clear-history` 清空历史。
 
 ## 快速开始
 ### 基本推送
@@ -69,7 +69,10 @@ bark-push --user alice --badge 3 --sound alarm --content "新消息"
 bark-push --user alice --icon "https://example.com/icon.png" --copy "验证码:123456" --content "请查收验证码"
 ```
 
-### 自动复制与呼叫
+### 自动复制与呼叫（谨慎使用）
+
+> 注意：`--autoCopy 1` 会请求接收设备将推送内容复制到剪贴板，`--call 1` 会触发持续响铃提醒，仅在用户明确需要时启用。
+
 ```bash
 bark-push --user alice --autoCopy 1 --call 1 --content "请尽快处理"
 ```
@@ -87,10 +90,16 @@ bark-push --update <push_id> --user alice --content "会议时间改为15分钟�
 
 ### 删除已推送消息
 
-此命令向 Bark 服务发出删除请求，远端删除可能无法撤销。运行前核对接收人和 `push_id`。
+此命令向 Bark 服务发出删除请求，远端删除可能无法撤销。运行前核对接收人和 `push_id`，并必须显式添加 `--confirm-delete`：
 
 ```bash
-bark-push --delete <push_id> --user alice --content "删除该条消息"
+bark-push --delete <push_id> --confirm-delete --user alice
+```
+
+### 清空本地历史与切换语言标签
+```bash
+bark-push --clear-history
+bark-push --locale en --user alice --content "https://example.com"
 ```
 
 ## 查询与帮助
