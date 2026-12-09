@@ -28,7 +28,6 @@ const comfyPlusPlugin = definePluginEntry({
       defaultModel: DEFAULT_COMFY_PLUS_MODEL,
       models: [DEFAULT_COMFY_PLUS_MODEL],
       defaultTimeoutMs: 600_000,
-      isConfigured: ({ cfg }: { cfg?: unknown }) => isComfyPlusConfigured(cfg),
       isConfiguredAsync: async ({ cfg }: { cfg?: unknown }) => isComfyPlusConfigured(cfg),
       capabilities: {
         generate: {

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  buildSpeechProvider,
   resolveSynthesisFormat,
   resolveTalkConfig,
   synthesizeSpeech,
@@ -40,6 +41,16 @@ function baseReq(
 }
 
 describe("speech-tts", () => {
+  it.each([true, false])("agrees on configuration when allowPrivateNetwork is %s", async (allowPrivateNetwork) => {
+    const provider = buildSpeechProvider();
+    const context = {
+      providerConfig: { baseUrl: "http://127.0.0.1:5555", allowPrivateNetwork },
+      timeoutMs: 60_000,
+    };
+    expect(provider.isConfigured(context)).toBe(allowPrivateNetwork);
+    expect(await provider.isConfiguredAsync?.(context)).toBe(allowPrivateNetwork);
+  });
+
   it("语音条：.ogg + voiceCompatible true；宿主 outputFormat=opus", () => {
     const fmt = resolveSynthesisFormat(baseReq({ target: "voice-note" }));
     expect(fmt.fileExtension).toBe(".ogg");
