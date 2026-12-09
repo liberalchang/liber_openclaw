@@ -1,6 +1,6 @@
 ## Description:
 
-skill-python-env provides an internal Python virtual environment helper for other skills, creating shared versioned environments under ~/.python_env/<version> and installing uv automatically when missing.
+skill-python-env provides an internal Python virtual environment helper for trusted OpenClaw skills, using a preinstalled `uv` binary to prepare validated environments under `~/.python_env/<version>` (or per-skill isolated `~/.python_env/<version>/<env-name>`) and install validated PyPI package specifiers.
 
 This skill is ready for commercial/non-commercial use.
 
@@ -14,7 +14,7 @@ MIT-0
 
 ## Use Case:
 
-Developers and other skill authors use this internal utility to prepare reusable Python virtual environments by version and optionally install packages before running Python-based skill workflows.
+Developers and trusted skill authors use this internal utility to prepare reproducible, validated Python virtual environments without executing remote installer scripts.
 
 ### Deployment Geography for Use:
 
@@ -22,17 +22,17 @@ Global
 
 ## Known Risks and Mitigations:
 
-Risk: The skill can automatically install uv by executing live remote installer scripts.
+Risk: Automatically executing live remote installer scripts could enable arbitrary code execution.
 
-Mitigation: Preinstall uv from a trusted source or review the installer path and network behavior before allowing the skill to run.
+Mitigation: Automatic `uv` bootstrapping has been completely removed. The scripts fail closed when `uv` is absent and direct operators to install `uv` manually from a trusted package manager or official documentation.
 
-Risk: The virtual environment path is derived from the requested Python version and incomplete environments may be recursively deleted.
+Risk: Unvalidated version arguments or recursive deletion could target files outside `~/.python_env/`.
 
-Mitigation: Accept only plain Python version values such as 3.11 or 3.12 and restrict deletion to verified directories under ~/.python_env.
+Mitigation: `python_version` is strictly validated against `^3\.[0-9]{1,2}(\.[0-9]{1,2})?$`, optional `--env-name` is validated as a plain safe segment, symlinks are rejected, path containment inside `~/.python_env/` is enforced, and incomplete directories are never removed unless `--recreate` is explicitly passed.
 
-Risk: Callers can request package installation into the shared environment.
+Risk: Unconstrained package arguments could inject pip flags, external URLs, or poison a shared environment across skills.
 
-Mitigation: Limit callers to trusted skills and restrict package names to approved dependencies.
+Mitigation: Callers can isolate environments via `--env-name <skill-slug>`, package arguments are restricted to standard PyPI package specifiers (blocking flags, URLs, VCS, and local paths), and `--` terminates option parsing before invoking `uv pip install`.
 
 ## Reference(s):
 
@@ -43,16 +43,16 @@ Mitigation: Limit callers to trusted skills and restrict package names to approv
 
 **Output Type(s):** [text, shell commands, configuration, guidance]
 
-**Output Format:** [Plain text logs with machine-readable environment lines and Markdown documentation examples]
+**Output Format:** [Plain text logs with machine-readable environment lines (`PYTHON_ENV_ACTIVATE`, `PYTHON_ENV_DIR`, `PYTHON_ENV_VERSION`) and Markdown usage guidance]
 
 **Output Parameters:** [1D]
 
-**Other Properties Related to Output:** [Outputs activation path, environment directory, and Python version for caller parsing.]
+**Other Properties Related to Output:** [Creates or verifies virtual environments strictly inside `~/.python_env/` using preinstalled `uv`.]
 
 ## Skill Version(s):
 
-1.0.0 (source: server release metadata and artifact _meta.json)
+2026.12.9 (date-based versioning; previous published version: 1.0.0)
 
 ## Ethical Considerations:
 
-Users should evaluate whether this skill is appropriate for their environment, review any generated or modified files before relying on them, and apply their organization's safety, security, and compliance requirements before deployment.
+Users should evaluate whether this skill is appropriate for their environment, review any requested third-party PyPI dependencies before installing them, and apply their organization's safety, security, and compliance requirements before deployment.
