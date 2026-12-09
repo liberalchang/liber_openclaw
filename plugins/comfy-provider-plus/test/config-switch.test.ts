@@ -1,12 +1,37 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import comfyPlusPlugin from "../index.js";
 import { DEFAULT_COMFY_PLUS_MODEL, PROVIDER_ID } from "../src/config/defaults.js";
 import { parseComfyPlusConfig } from "../src/config/schema.js";
 import { isComfyPlusConfigured, normalizeProviderModel } from "../src/provider-runtime.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+it("registers an async-only configuration check for comfy-plus", async () => {
+  const registerImageGenerationProvider = vi.fn<(provider: Record<string, unknown>) => void>();
+  comfyPlusPlugin.register({ registerImageGenerationProvider });
+  expect(registerImageGenerationProvider).toHaveBeenCalledTimes(1);
+
+  const [provider] = registerImageGenerationProvider.mock.calls[0];
+  expect(provider.id).toBe(PROVIDER_ID);
+  expect("isConfigured" in provider).toBe(false);
+  expect(provider.isConfigured).toBeUndefined();
+  const { isConfiguredAsync } = provider;
+  expect(typeof isConfiguredAsync).toBe("function");
+  if (typeof isConfiguredAsync !== "function") throw new Error("Missing isConfiguredAsync");
+
+  const config = {
+    baseUrl: "http://127.0.0.1:8188",
+    workflows: { t2i: "a.json", edit: "b.json" },
+  };
+  await expect(isConfiguredAsync({ cfg: {} })).resolves.toBe(false);
+  for (const enabled of [false, true]) {
+    const cfg = { plugins: { entries: { [PROVIDER_ID]: { enabled, config } } } };
+    await expect(isConfiguredAsync({ cfg })).resolves.toBe(enabled);
+  }
+});
 
 describe("config-switch (验收 #9)", () => {
   it("默认模型引用为 comfy-plus/workflow", () => {

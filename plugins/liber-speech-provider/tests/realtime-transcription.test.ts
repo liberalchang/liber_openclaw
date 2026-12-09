@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LiberRealtimeTranscriptionSession } from "../src/providers/realtime-transcription.js";
+import {
+  buildRealtimeTranscriptionProvider,
+  LiberRealtimeTranscriptionSession,
+} from "../src/providers/realtime-transcription.js";
 import { LiberSpeechClient } from "../src/client/speech-client.js";
 import { encodePcm16SampleToUlaw } from "../src/audio/ulaw-to-wav.js";
 import { MIN_DICTATION_BYTES } from "../src/config/defaults.js";
@@ -20,6 +23,15 @@ function toneUlaw(seconds: number): Buffer {
 }
 
 describe("realtime-transcription", () => {
+  it.each([true, false])("agrees on configuration when allowPrivateNetwork is %s", async (allowPrivateNetwork) => {
+    const provider = buildRealtimeTranscriptionProvider();
+    const context = {
+      providerConfig: { baseUrl: "http://127.0.0.1:5555", allowPrivateNetwork },
+    };
+    expect(provider.isConfigured(context)).toBe(allowPrivateNetwork);
+    expect(await provider.isConfiguredAsync?.(context)).toBe(allowPrivateNetwork);
+  });
+
   it("connect → sendAudio → close：仅一次 onTranscript，不发 onPartial", async () => {
     const fetchImpl = vi.fn(async (url: string) => {
       if (String(url).includes("/asr/transcribe")) {

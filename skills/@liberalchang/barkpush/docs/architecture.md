@@ -669,13 +669,7 @@ clawhub publish ./bark_bot --slug barkpush --name "barkpush" --version 1.2.0 --c
 
 ### 安装到 OpenClaw
 
-推荐使用 npx 方式：
-
-```bash
-npx clawhub@latest install barkpush
-```
-
-或使用已安装的 CLI：
+使用已安装的 ClawHub CLI：
 
 ```bash
 clawhub install barkpush

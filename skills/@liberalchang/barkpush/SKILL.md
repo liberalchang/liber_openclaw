@@ -1,6 +1,6 @@
 ---
 name: bark-push
-description: 智能 Bark 推送助手，支持多用户管理、智能内容识别、历史记录追踪和消息更新功能
+description: 向一个或多个已配置的 Bark 用户发送文本、链接和图片，支持内容识别、群发、历史查询以及更新和删除已推送的消息。
 homepage: https://bark.day.app
 emoji: 🔔
 metadata:
@@ -16,7 +16,7 @@ metadata:
         # 推送图片给多个用户
         bark-push --user alice,bob --content "https://example.com/image.png"
         
-        # 推送带标题的消息给全部用户
+        # 核对接收人后，推送带标题的消息给所有已配置用户
         bark-push --user all --title "系统通知" --content "服务器将在今晚维护"
         
         # 更新已推送的消息
@@ -29,6 +29,15 @@ metadata:
 # Bark Push Skill
 
 🔔 智能 Bark 推送助手，为您提供便捷、灵活的消息推送服务。
+
+## 数据与操作范围
+
+- 发送、更新和删除会向 `default_push_url` 指定的 Bark 服务发起网络请求。请求包含设备密钥及该操作所需的数据，推送参数也可能包含剪贴板内容。请使用可信的 HTTPS 服务。
+- 首次运行时，程序会创建状态目录，并在配置不存在时写入默认配置。启用 `enable_update` 时，本地历史可能保存设备密钥、消息内容、推送参数和服务响应。请限制状态目录及其备份的访问权限。
+- 设备密钥属于凭据。使用别名指定接收人，避免在对话、示例或版本控制中暴露真实密钥。
+- `--user all` 会通知所有已配置用户。执行前核对接收范围。更新或删除前核对接收人和 `push_id`，远端删除可能无法撤销。
+
+The CLI and usage guide are in Simplified Chinese. BarkPush sends device keys and notification data to the configured Bark server and may store them in local history. Check the recipients before broadcasting and verify the message ID before remote deletion.
 
 ## 功能特性
 
@@ -130,7 +139,7 @@ bark-push --user bob --content "https://example.com/photo.jpg"
 # 推送给多个用户
 bark-push --user alice,bob --title "团队通知" --content "项目已上线"
 
-# 推送给所有用户
+# 核对接收人后，推送给所有已配置用户
 bark-push --user all --title "系统公告" --content "服务器维护通知"
 
 # 指定消息级别
@@ -142,7 +151,7 @@ bark-push --user alice --content "工作提醒" --group work
 # 更新已推送的消息
 bark-push --update abc123 --user alice --content "会议时间改为15分钟后"
 
-# 删除已推送的消息
+# 核对接收人和推送 ID 后删除远端消息，此操作可能无法撤销
 bark-push --delete abc123 --user alice
 
 # 查看历史记录
@@ -162,7 +171,7 @@ bark-push --help-skill
 | 参数 | 说明 | 示例 |
 |------|------|------|
 | `--config` | 配置文件路径 | `--config ./config.json` |
-| `--user, -u` | 指定推送用户（别名或 device_key） | `--user alice` |
+| `--user, -u` | 指定一个或多个用户别名，或用 `all` 通知所有已配置用户 | `--user alice` |
 | `--title, -t` | 消息标题 | `--title "重要通知"` |
 | `--subtitle` | 消息副标题 | `--subtitle "10分钟后"` |
 | `--content, -c` | 消息内容 | `--content "消息内容"` |
