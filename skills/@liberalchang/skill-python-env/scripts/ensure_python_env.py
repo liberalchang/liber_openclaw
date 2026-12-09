@@ -131,16 +131,17 @@ def resolve_env_dir(
     valid_name = validate_env_name(env_name)
 
     base = env_base if env_base is not None else (Path.home() / ".python_env")
-    if base.exists() and base.is_symlink():
+    # Check is_symlink() unconditionally so dangling symlinks are also rejected.
+    if base.is_symlink():
         raise ValueError(f"拒绝使用符号链接作为环境根目录：{base}")
     base_resolved = base.resolve()
 
     version_dir = base_resolved / valid_version
-    if version_dir.exists() and version_dir.is_symlink():
+    if version_dir.is_symlink():
         raise ValueError(f"拒绝操作符号链接目录：{version_dir}")
 
     target = version_dir / valid_name if valid_name else version_dir
-    if target.exists() and target.is_symlink():
+    if target.is_symlink():
         raise ValueError(f"拒绝操作符号链接目录：{target}")
 
     resolved_target = target.resolve()
@@ -166,7 +167,7 @@ def find_uv() -> str | None:
         if la:
             candidates.append(Path(la) / "uv" / "uv.exe")
     for candidate in candidates:
-        if candidate.is_file() and not candidate.is_symlink():
+        if not candidate.is_symlink() and candidate.is_file():
             extra = str(candidate.parent)
             os.environ["PATH"] = extra + os.pathsep + os.environ.get("PATH", "")
             return str(candidate)
@@ -208,12 +209,17 @@ def ensure_env(
     recreate: bool = False,
 ) -> None:
     """Create or verify the virtual environment with containment and recreate safeguards."""
+    if env_base.is_symlink():
+        raise ValueError(f"拒绝使用符号链接作为环境根目录：{env_base}")
+    if env_dir.parent.is_symlink():
+        raise ValueError(f"拒绝操作符号链接目录：{env_dir.parent}")
+    if env_dir.is_symlink():
+        raise ValueError(f"拒绝操作符号链接目录：{env_dir}")
+
     base_resolved = env_base.resolve()
     resolved_target = env_dir.resolve()
     if not resolved_target.is_relative_to(base_resolved) or resolved_target == base_resolved:
         raise ValueError(f"拒绝在允许范围之外操作目录：{resolved_target}")
-    if env_dir.exists() and env_dir.is_symlink():
-        raise ValueError(f"拒绝操作符号链接目录：{env_dir}")
 
     activate = get_activate_path(env_dir)
     if env_dir.exists() and activate.exists() and not recreate:

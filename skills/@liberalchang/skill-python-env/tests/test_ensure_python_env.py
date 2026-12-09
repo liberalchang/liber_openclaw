@@ -116,6 +116,34 @@ class TestEnsurePythonEnv(unittest.TestCase):
             self.assertNotIn("| " + "sh", text)
             self.assertNotIn("| " + "iex", text)
             self.assertNotIn("rm -rf " + "~", text)
+        self.assertNotIn("python -m my_skill", md_src)
+
+    def test_dangling_symlinks_are_rejected_unconditionally(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            base = Path(td) / ".python_env"
+            # Simulate dangling root symlink (exists() is False, is_symlink() is True)
+            with patch.object(Path, "exists", return_value=False), patch.object(
+                Path, "is_symlink", autospec=True, side_effect=lambda p: p == base
+            ):
+                with self.assertRaises(ValueError):
+                    mod.resolve_env_dir("3.11", env_base=base)
+
+            # Simulate dangling version-directory symlink
+            base.mkdir()
+            version_dir = base.resolve() / "3.11"
+            with patch.object(
+                Path, "is_symlink", autospec=True, side_effect=lambda p: p == version_dir
+            ):
+                with self.assertRaises(ValueError):
+                    mod.resolve_env_dir("3.11", env_name="app", env_base=base)
+
+            # Simulate dangling target-directory symlink
+            target_dir = version_dir / "app"
+            with patch.object(
+                Path, "is_symlink", autospec=True, side_effect=lambda p: p == target_dir
+            ):
+                with self.assertRaises(ValueError):
+                    mod.resolve_env_dir("3.11", env_name="app", env_base=base)
 
 
 if __name__ == "__main__":

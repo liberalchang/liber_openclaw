@@ -108,7 +108,7 @@ OUTPUT=$(bash "$SKILL_ENV" 3.11 --env-name my-skill requests==2.32.3 httpx==0.28
 ACTIVATE=$(printf '%s\n' "$OUTPUT" | grep '^PYTHON_ENV_ACTIVATE:' | cut -d: -f2-)
 
 source "$ACTIVATE"
-python -m my_skill "$@"
+python --version
 ```
 
 ### 方式 B：Python 调用

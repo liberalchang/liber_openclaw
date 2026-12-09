@@ -28,7 +28,7 @@ Mitigation: Automatic `uv` bootstrapping has been completely removed. The script
 
 Risk: Unvalidated version arguments or recursive deletion could target files outside `~/.python_env/`.
 
-Mitigation: `python_version` is strictly validated against `^3\.[0-9]{1,2}(\.[0-9]{1,2})?$`, optional `--env-name` is validated as a plain safe segment, symlinks are rejected, path containment inside `~/.python_env/` is enforced, and incomplete directories are never removed unless `--recreate` is explicitly passed.
+Mitigation: `python_version` is strictly validated against `^3\.[0-9]{1,2}(\.[0-9]{1,2})?$`, optional `--env-name` is validated as a plain safe segment, both active and dangling symlinks are unconditionally rejected before path resolution and mutation, path containment inside `~/.python_env/` is enforced, and incomplete directories are never removed unless `--recreate` is explicitly passed.
 
 Risk: Unconstrained package arguments could inject pip flags, external URLs, or poison a shared environment across skills.
 
@@ -51,7 +51,7 @@ Mitigation: Callers can isolate environments via `--env-name <skill-slug>`, pack
 
 ## Skill Version(s):
 
-2026.12.9 (date-based versioning; previous published version: 1.0.0)
+2026.12.9-1 (date-based versioning; previous published version: 2026.12.9)
 
 ## Ethical Considerations:
 
