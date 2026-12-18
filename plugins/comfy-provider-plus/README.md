@@ -109,6 +109,8 @@ nodeBindings: {
 
 编辑 `~/.openclaw/openclaw.json`（或用 OpenClaw 的配置命令写入，避免未校验的手改副本）。`baseUrl` 换成你的 ComfyUI。
 
+OpenClaw 2026.12.15 要求 `agents.entries` 至少包含一个智能体。示例使用 `main`，已有配置请保留原有智能体列表，只合并 `agents.defaults.mediaModels.image` 和下方插件配置。
+
 ```json5
 {
   plugins: {
@@ -157,10 +159,13 @@ nodeBindings: {
     }
   },
   agents: {
+    entries: { main: {} },
     defaults: {
-      imageGenerationModel: {
-        primary: "comfy-plus/workflow",
-        fallbacks: ["google/gemini-3.1-flash-image"]
+      mediaModels: {
+        image: {
+          primary: "comfy-plus/workflow",
+          fallbacks: ["google/gemini-3.1-flash-image"]
+        }
       }
     }
   }

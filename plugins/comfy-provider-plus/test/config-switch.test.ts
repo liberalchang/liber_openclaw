@@ -120,9 +120,16 @@ describe("config-switch (验收 #9)", () => {
   });
 
   it("切换设计：停用 comfy、启用 comfy-plus 后回退模型配置可独立保留", () => {
-    const imageGenerationModel = {
-      primary: "comfy-plus/workflow",
-      fallbacks: ["google/gemini-3.1-flash-image"],
+    const agents = {
+      entries: { main: {} },
+      defaults: {
+        mediaModels: {
+          image: {
+            primary: "comfy-plus/workflow",
+            fallbacks: ["google/gemini-3.1-flash-image"],
+          },
+        },
+      },
     };
     const plugins = {
       entries: {
@@ -142,7 +149,8 @@ describe("config-switch (验收 #9)", () => {
     };
     expect(plugins.entries.comfy.enabled).toBe(false);
     expect(plugins.entries["comfy-plus"].enabled).toBe(true);
-    expect(imageGenerationModel.primary).toBe("comfy-plus/workflow");
-    expect(imageGenerationModel.fallbacks).toContain("google/gemini-3.1-flash-image");
+    const { image } = agents.defaults.mediaModels;
+    expect(image.primary).toBe("comfy-plus/workflow");
+    expect(image.fallbacks).toEqual(["google/gemini-3.1-flash-image"]);
   });
 });
