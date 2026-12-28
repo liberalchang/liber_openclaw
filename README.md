@@ -12,12 +12,12 @@
 |------|------|
 | `skills/@liberalchang/` | 自有 skill（`clawhub install` 拉取，含 `.clawhub` 追踪） |
 | `plugins/liber-speech-provider/` | OpenClaw Liber Speech 语音插件（听写 / 上传转写 / TTS）；后端见 `Liber_SpeechAPI/` |
-| `plugins/comfy-provider-plus/` | ClawHub 发布包解压结果 |
+| `plugins/comfy-provider-plus/` | OpenClaw ComfyUI 图片生成插件（`comfy-plus`，Qwen-Image 2.1 文生图与多图参考编辑） |
 | `plugins/openclaw-memory-sag/` | OpenClaw `openclaw-memory-sag` 插件（独立仓库 [liberalchang/openclaw-memory-sag](https://github.com/liberalchang/openclaw-memory-sag) 的 git submodule） |
 | `artifacts/` | 原始 ClawPack / npm-pack（`.tgz`） |
 | `.clawhub/lock.json` | skill 版本锁定 |
 
-> `comfy-provider-plus` 的 TypeScript 源码仍在 [LiberAstra](https://github.com/liberalchang/LiberAstra) 的 `plugins/comfy-provider-plus`；本仓插件目录以 ClawHub 发布产物为主。
+> `plugins/liber-speech-provider/` 与 `plugins/comfy-provider-plus/` 均以本仓为源码与 ClawHub 发布主仓；`plugins/openclaw-memory-sag/` 以独立仓库 [liberalchang/openclaw-memory-sag](https://github.com/liberalchang/openclaw-memory-sag) 作为 git submodule 引入。
 
 ## 常用命令
 
@@ -37,7 +37,7 @@ clawhub package download comfy-provider-plus -o .\artifacts --force
 ## 发布
 
 - Skill：在对应 `skills/@liberalchang/<slug>` 目录改完后，用 `clawhub sync` / `clawhub skill publish`（以当前 CLI 为准）。
-- 插件：在 LiberAstra 源码侧改码打包，再 `clawhub package publish`。
+- 插件：在对应插件目录构建并验证通过后，再 `clawhub package publish`（`openclaw-memory-sag` 在其独立仓库发布并同步子模块指针）。
 
 ## 子仓库与参考项目
 
